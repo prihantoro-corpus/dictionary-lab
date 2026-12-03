@@ -1059,7 +1059,8 @@ def render_multiword_view(query, where_clause, params, stop_words, collocate_fil
     # 9. Examples (KWIC)
     st.divider()
     st.subheader("Examples")
-    kwic_lines = cache.get_phrase_kwic_lines(corpus_hash, query, window=7, limit=10, where_clause=where_clause, params=params, skip_punct=skip_punct)
+    use_gdex = st.session_state.get("use_gdex", True)
+    kwic_lines = cache.get_phrase_kwic_lines(corpus_hash, query, window=7, limit=10, where_clause=where_clause, params=params, skip_punct=skip_punct, use_gdex=use_gdex)
     if parallel_tgt:
         kwic_lines = cache.get_parallel_extra(corpus_hash, kwic_lines, parallel_tgt)
     
@@ -1082,7 +1083,7 @@ def render_multiword_view(query, where_clause, params, stop_words, collocate_fil
     if top_collocs:
         for col_word in top_collocs:
             with st.expander(f"Usage with '{col_word}'", expanded=False):
-                col_examples = cache.get_phrase_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, skip_punct=skip_punct)
+                col_examples = cache.get_phrase_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, skip_punct=skip_punct, use_gdex=use_gdex)
                 if parallel_tgt:
                     col_examples = cache.get_parallel_extra(corpus_hash, col_examples, parallel_tgt)
                 if col_examples:
@@ -1828,7 +1829,8 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                 if ex_over:
                     kwic_lines = [{'left': r[0], 'node': r[1], 'right': r[2]} for r in ex_over if len(r) >= 3]
                 else:
-                    kwic_lines = cache.get_kwic_lines(corpus_hash, query, where_clause=where_clause, params=params, limit=10, pos_tag=tag)
+                    use_gdex = st.session_state.get("use_gdex", True)
+                    kwic_lines = cache.get_kwic_lines(corpus_hash, query, where_clause=where_clause, params=params, limit=10, pos_tag=tag, use_gdex=use_gdex)
                     if parallel_tgt:
                         kwic_lines = cache.get_parallel_extra(corpus_hash, kwic_lines, parallel_tgt)
                 
@@ -1881,7 +1883,7 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                     if top_collocs:
                          for col_word in top_collocs:
                             with st.expander(f"Usage with '{col_word}'", expanded=False):
-                                col_examples = cache.get_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, pos_tag=tag)
+                                col_examples = cache.get_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, pos_tag=tag, use_gdex=st.session_state.get("use_gdex", True))
                                 if parallel_tgt:
                                     col_examples = cache.get_parallel_extra(corpus_hash, col_examples, parallel_tgt)
                                 if col_examples:

@@ -1,17 +1,20 @@
 from pipeline.indexing import get_connection, safe_execute
 
-def get_kwic_lines(token, window=7, limit=50, where_clause="1=1", params=(), pos_tag=None):
+from stats import gdex
+
+def get_kwic_lines(token, window=7, limit=50, where_clause="1=1", params=(), pos_tag=None, use_gdex=True):
     """
     Returns list of dicts: {left, node, right, metadata}
     """
     conn, is_shared = get_connection()
+    fetch_limit = min(150, limit * 10) if use_gdex else limit
     
     if pos_tag:
         match_cte = f"SELECT id, file_id, sentence_id, doc_id, sentence_num FROM tokens WHERE token ILIKE ? AND tag = ? AND {where_clause} ORDER BY id LIMIT ?"
-        match_params = (token, pos_tag, *params, limit)
+        match_params = (token, pos_tag, *params, fetch_limit)
     else:
         match_cte = f"SELECT id, file_id, sentence_id, doc_id, sentence_num FROM tokens WHERE token ILIKE ? AND {where_clause} ORDER BY id LIMIT ?"
-        match_params = (token, *params, limit)
+        match_params = (token, *params, fetch_limit)
 
     query = f"""
         WITH matches AS ({match_cte})
@@ -72,9 +75,11 @@ def get_kwic_lines(token, window=7, limit=50, where_clause="1=1", params=(), pos
         })
 
     if not is_shared: conn.close()
+    if use_gdex and results:
+        results = gdex.rank_kwic_lines(results, limit)
     return results
 
-def get_phrase_kwic_lines(phrase, window=7, limit=50, where_clause="1=1", params=(), skip_punct=True):
+def get_phrase_kwic_lines(phrase, window=7, limit=50, where_clause="1=1", params=(), skip_punct=True, use_gdex=True):
     """
     Returns KWIC lines for a multi-word phrase.
     """
@@ -133,9 +138,10 @@ def get_phrase_kwic_lines(phrase, window=7, limit=50, where_clause="1=1", params
     else:
         query += " WHERE 1=1"
         
+    fetch_limit = min(150, limit * 10) if use_gdex else limit
     query += gap_checks
     query += f" ORDER BY t0.id LIMIT ?"
-    full_params = (parts[0], *params, *q_params[1:], limit)
+    full_params = (parts[0], *params, *q_params[1:], fetch_limit)
     
     matches = safe_execute(conn, query, full_params).fetchall()
     
@@ -183,9 +189,11 @@ def get_phrase_kwic_lines(phrase, window=7, limit=50, where_clause="1=1", params
         })
 
     if not is_shared: conn.close()
+    if use_gdex and results:
+        results = gdex.rank_kwic_lines(results, limit)
     return results
 
-def get_collocate_kwic(token, collocate, window=7, limit=5, where_clause="1=1", params=(), pos_tag=None):
+def get_collocate_kwic(token, collocate, window=7, limit=5, where_clause="1=1", params=(), pos_tag=None, use_gdex=True):
     """
     Returns KWIC lines where BOTH token and collocate appear in the window.
     """
@@ -261,9 +269,11 @@ def get_collocate_kwic(token, collocate, window=7, limit=5, where_clause="1=1", 
         
     if not is_shared:
         conn.close()
+    if use_gdex and results:
+        results = gdex.rank_kwic_lines(results, limit, collocate=collocate)
     return results
 
-def get_phrase_collocate_kwic(phrase, collocate, window=7, limit=5, where_clause="1=1", params=(), skip_punct=True):
+def get_phrase_collocate_kwic(phrase, collocate, window=7, limit=5, where_clause="1=1", params=(), skip_punct=True, use_gdex=True):
     """
     Returns KWIC lines where BOTH phrase and collocate appear in the window.
     """
@@ -378,6 +388,8 @@ def get_phrase_collocate_kwic(phrase, collocate, window=7, limit=5, where_clause
         })
         
     if not is_shared: conn.close()
+    if use_gdex and results:
+        results = gdex.rank_kwic_lines(results, limit, collocate=collocate)
     return results
 
 def get_parallel_extra(src_results, tgt_corpus):

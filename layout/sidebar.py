@@ -1072,6 +1072,12 @@ def render():
         key="collocation_measure",
         help="Statistical association measure used to rank collocates"
     )
+    st.sidebar.checkbox(
+        "✨ GDEX Smart Examples",
+        value=True,
+        key="use_gdex",
+        help="Rank concordance examples by readability, length, and sentence completeness (GDEX)"
+    )
     
     stop_words = [s.strip() for s in stop_words_str.split(',')] if stop_words_str else []
     collocate_filter = [s.strip() for s in collocate_filter_str.split(',')] if collocate_filter_str else []

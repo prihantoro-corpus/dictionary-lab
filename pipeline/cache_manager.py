@@ -45,12 +45,12 @@ def get_collocate_rank(corpus_hash, token, collocate, window=5, where_clause="1=
     return collocation.get_collocate_rank(token, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct, pos_tag, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_kwic_lines(corpus_hash, token, window=7, limit=50, where_clause="1=1", params=(), pos_tag=None):
-    return kwic.get_kwic_lines(token, window, limit, where_clause, params, pos_tag)
+def get_kwic_lines(corpus_hash, token, window=7, limit=50, where_clause="1=1", params=(), pos_tag=None, use_gdex=True):
+    return kwic.get_kwic_lines(token, window, limit, where_clause, params, pos_tag, use_gdex=use_gdex)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_collocate_kwic(corpus_hash, token, collocate, window=7, limit=5, where_clause="1=1", params=(), pos_tag=None):
-    return kwic.get_collocate_kwic(token, collocate, window, limit, where_clause, params, pos_tag)
+def get_collocate_kwic(corpus_hash, token, collocate, window=7, limit=5, where_clause="1=1", params=(), pos_tag=None, use_gdex=True):
+    return kwic.get_collocate_kwic(token, collocate, window, limit, where_clause, params, pos_tag, use_gdex=use_gdex)
 
 @st.cache_data(persist="disk", show_spinner=False)
 def get_phrase_metrics(corpus_hash, phrase, where_clause="1=1", params=(), skip_punct=True):
@@ -69,11 +69,11 @@ def get_phrase_collocate_rank(corpus_hash, phrase, collocate, window=5, where_cl
     return collocation.get_phrase_collocate_rank(phrase, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_phrase_kwic_lines(corpus_hash, phrase, window=7, limit=50, where_clause="1=1", params=(), skip_punct=True):
-    return kwic.get_phrase_kwic_lines(phrase, window, limit, where_clause, params, skip_punct=skip_punct)
+def get_phrase_kwic_lines(corpus_hash, phrase, window=7, limit=50, where_clause="1=1", params=(), skip_punct=True, use_gdex=True):
+    return kwic.get_phrase_kwic_lines(phrase, window, limit, where_clause, params, skip_punct=skip_punct, use_gdex=use_gdex)
 @st.cache_data(persist="disk", show_spinner=False)
-def get_phrase_collocate_kwic(corpus_hash, phrase, collocate, window=7, limit=5, where_clause="1=1", params=(), skip_punct=True):
-    return kwic.get_phrase_collocate_kwic(phrase, collocate, window, limit, where_clause, params, skip_punct=skip_punct)
+def get_phrase_collocate_kwic(corpus_hash, phrase, collocate, window=7, limit=5, where_clause="1=1", params=(), skip_punct=True, use_gdex=True):
+    return kwic.get_phrase_collocate_kwic(phrase, collocate, window, limit, where_clause, params, skip_punct=skip_punct, use_gdex=use_gdex)
 
 def get_parallel_extra(corpus_hash, src_results, tgt_corpus):
     return kwic.get_parallel_extra(src_results, tgt_corpus)
