@@ -37,12 +37,12 @@ def get_ngrams(corpus_hash, token, limit=10, where_clause="1=1", params=(), stop
     return cleaned
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_collocates(corpus_hash, token, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None, v=3):
-    return collocation.get_collocates(token, window, limit, where_clause, params, stop_words, allowed_words, skip_punct, pos_tag)
+def get_collocates(corpus_hash, token, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None, measure="Log-Likelihood", v=3):
+    return collocation.get_collocates(token, window, limit, where_clause, params, stop_words, allowed_words, skip_punct, pos_tag, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_collocate_rank(corpus_hash, token, collocate, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None):
-    return collocation.get_collocate_rank(token, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct, pos_tag)
+def get_collocate_rank(corpus_hash, token, collocate, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None, measure="Log-Likelihood"):
+    return collocation.get_collocate_rank(token, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct, pos_tag, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
 def get_kwic_lines(corpus_hash, token, window=7, limit=50, where_clause="1=1", params=(), pos_tag=None):
@@ -61,12 +61,12 @@ def get_phrase_ngrams(corpus_hash, phrase, limit=10, where_clause="1=1", params=
     return collocation.get_phrase_ngrams(phrase, limit, where_clause, params, stop_words, skip_punct)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_phrase_collocates(corpus_hash, phrase, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True):
-    return collocation.get_phrase_collocates(phrase, window, limit, where_clause, params, stop_words, allowed_words, skip_punct)
+def get_phrase_collocates(corpus_hash, phrase, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, measure="Log-Likelihood"):
+    return collocation.get_phrase_collocates(phrase, limit=limit, window=window, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=allowed_words, skip_punct=skip_punct, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
-def get_phrase_collocate_rank(corpus_hash, phrase, collocate, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True):
-    return collocation.get_phrase_collocate_rank(phrase, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct)
+def get_phrase_collocate_rank(corpus_hash, phrase, collocate, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, measure="Log-Likelihood"):
+    return collocation.get_phrase_collocate_rank(phrase, collocate, window, where_clause, params, stop_words, allowed_words, skip_punct, measure=measure)
 
 @st.cache_data(persist="disk", show_spinner=False)
 def get_phrase_kwic_lines(corpus_hash, phrase, window=7, limit=50, where_clause="1=1", params=(), skip_punct=True):

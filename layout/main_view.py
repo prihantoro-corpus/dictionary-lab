@@ -1004,7 +1004,9 @@ def render_multiword_view(query, where_clause, params, stop_words, collocate_fil
     for sc in selected_colors:
         allowed_pos_tags.extend(color_options[sc])
         
-    raw_collocs = cache.get_phrase_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct)
+    colloc_measure = st.session_state.get("collocation_measure", "Log-Likelihood")
+    measure_abbr = {"Log-Likelihood": "LL", "Log Dice": "Log Dice", "Dice Coefficient": "Dice", "Mutual Information": "MI"}.get(colloc_measure, colloc_measure)
+    raw_collocs = cache.get_phrase_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct, measure=colloc_measure)
     
     collocs = []
     for c in raw_collocs:
@@ -1030,7 +1032,8 @@ def render_multiword_view(query, where_clause, params, stop_words, collocate_fil
                             col_tag = item.get('tag', '')
                             score_val = item.get('score', 0)
                             freq_val = item.get('freq', 0)
-                            st.button(f"{col_txt} ({score_val:.1f} LL)", key=f"p_coll_{col_txt}_{col_tag}", help=f"Frequency: {freq_val}\nLog-Likelihood (LL): {score_val:.2f}", use_container_width=True, on_click=cb_search_token, args=(col_txt,))
+                            score_fmt = f"{score_val:.3f}" if colloc_measure == "Dice Coefficient" else f"{score_val:.1f}"
+                            st.button(f"{col_txt} ({score_fmt} {measure_abbr})", key=f"p_coll_{col_txt}_{col_tag}", help=f"Frequency: {freq_val}\n{colloc_measure} ({measure_abbr}): {score_val:.4f}", use_container_width=True, on_click=cb_search_token, args=(col_txt,))
                             
         with c_tab2:
             st.caption("Collocates positioned by left/right dominance. Distance = Strength.")
@@ -1742,12 +1745,14 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                 for sc in selected_colors:
                     allowed_pos_tags.extend(color_options[sc])
                 
+                colloc_measure = st.session_state.get("collocation_measure", "Log-Likelihood")
+                measure_abbr = {"Log-Likelihood": "LL", "Log Dice": "Log Dice", "Dice Coefficient": "Dice", "Mutual Information": "MI"}.get(colloc_measure, colloc_measure)
                 coll_over = parse_manual_list(override.get('manual_collocates', ''))
                 if coll_over:
                     collocs = [{'collocate': r[0], 'score': float(r[1]) if len(r)>1 and r[1].replace('.', '', 1).isdigit() else 0.0, 'freq': 0} for r in coll_over]
                     collocs_subset = collocs[:20]
                 else:
-                    raw_collocs = cache.get_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct, pos_tag=tag)
+                    raw_collocs = cache.get_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct, pos_tag=tag, measure=colloc_measure)
                     collocs = []
                     for c in raw_collocs:
                         ctag = c.get('tag', '')
@@ -1776,10 +1781,11 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                                         score_val = item.get('score', item.get('LL', 0))
                                         freq_val = item.get('freq', 0)
                                         
+                                        score_fmt = f"{score_val:.3f}" if colloc_measure == "Dice Coefficient" else f"{score_val:.1f}"
                                         if st.button(
-                                            f"{col_txt} ({score_val:.1f} LL)", 
+                                            f"{col_txt} ({score_fmt} {measure_abbr})", 
                                             key=f"coll_{col_txt}_{col_tag}_{tag}", 
-                                            help=f"Frequency: {freq_val}\nLog-Likelihood (LL): {score_val:.2f}",
+                                            help=f"Frequency: {freq_val}\n{colloc_measure} ({measure_abbr}): {score_val:.4f}",
                                             use_container_width=True
                                         ):
                                             st.session_state.query = col_txt

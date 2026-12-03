@@ -189,7 +189,44 @@ def _get_ll_sql(o11, e11, o12, e12, o21, e21, o22, e22):
         )
     """
 
-def get_collocates(token, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None):
+def _calc_association_score(o11, node_freq_f, col_freq, total_n_f, measure="Log-Likelihood"):
+    """Calculates collocation association score for the given measure."""
+    if o11 <= 0 or total_n_f <= 0:
+        return None
+    if measure == "Log Dice":
+        denom = node_freq_f + col_freq
+        if denom <= 0:
+            return None
+        return 14.0 + math.log2((2.0 * o11) / denom)
+    if measure == "Dice Coefficient":
+        denom = node_freq_f + col_freq
+        if denom <= 0:
+            return None
+        return (2.0 * o11) / denom
+    if measure == "Mutual Information":
+        e11 = (node_freq_f * col_freq) / total_n_f
+        if e11 <= 0:
+            return None
+        return math.log2(o11 / e11)
+
+    # Default: Log-Likelihood
+    e11 = (node_freq_f * col_freq) / total_n_f
+    if o11 <= e11 or e11 <= 0:
+        return None
+    e12 = (node_freq_f * (total_n_f - col_freq)) / total_n_f
+    e21 = ((total_n_f - node_freq_f) * col_freq) / total_n_f
+    e22 = ((total_n_f - node_freq_f) * (total_n_f - col_freq)) / total_n_f
+    o12 = max(0.0, node_freq_f - o11)
+    o21 = max(0.0, col_freq - o11)
+    o22 = max(0.0, total_n_f - (node_freq_f + col_freq - o11))
+
+    def part(o, e):
+        return o * math.log(o / e) if o > 0 and e > 0 else 0.0
+
+    return 2.0 * (part(o11, e11) + part(o12, e12) + part(o21, e21) + part(o22, e22))
+
+
+def get_collocates(token, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None, measure="Log-Likelihood"):
     conn, is_shared = get_connection()
     if stop_words is None: stop_words = []
     
@@ -264,33 +301,14 @@ def get_collocates(token, window=5, limit=20, where_clause="1=1", params=(), sto
     freq_rows = safe_execute(conn, query_freq, (*candidate_tokens, *params)).fetchall()
     col_freq_map = {(r[0], r[1]): r[2] for r in freq_rows}
 
-    # Stage 3: Calculate Log-Likelihood in Python for candidates
+    # Stage 3: Calculate association score in Python for candidates
     results = []
     node_freq_f = float(node_freq)
     total_n_f = float(N)
 
-    def calc_ll(o11, col_freq):
-        e11 = (node_freq_f * col_freq) / total_n_f
-        if o11 <= e11 or e11 <= 0:
-            return None
-        
-        e12 = (node_freq_f * (total_n_f - col_freq)) / total_n_f
-        e21 = ((total_n_f - node_freq_f) * col_freq) / total_n_f
-        e22 = ((total_n_f - node_freq_f) * (total_n_f - col_freq)) / total_n_f
-        
-        o12 = max(0.0, node_freq_f - o11)
-        o21 = max(0.0, col_freq - o11)
-        o22 = max(0.0, total_n_f - (node_freq_f + col_freq - o11))
-
-        def part(o, e):
-            return o * math.log(o / e) if o > 0 and e > 0 else 0.0
-
-        score = 2.0 * (part(o11, e11) + part(o12, e12) + part(o21, e21) + part(o22, e22))
-        return score
-
     for tok, tag, o11, left_c, right_c in o11_rows:
         cf = col_freq_map.get((tok, tag), o11)
-        score = calc_ll(o11, cf)
+        score = _calc_association_score(o11, node_freq_f, cf, total_n_f, measure=measure)
         if score is not None:
             results.append({
                 'collocate': tok, 'tag': tag, 'freq': o11,
@@ -301,8 +319,8 @@ def get_collocates(token, window=5, limit=20, where_clause="1=1", params=(), sto
     if not is_shared: conn.close()
     return results[:limit]
 
-def get_collocate_rank(token, collocate_to_rank, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None):
-    results = get_collocates(token, window=window, limit=1000, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=allowed_words, skip_punct=skip_punct, pos_tag=pos_tag)
+def get_collocate_rank(token, collocate_to_rank, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, pos_tag=None, measure="Log-Likelihood"):
+    results = get_collocates(token, window=window, limit=1000, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=allowed_words, skip_punct=skip_punct, pos_tag=pos_tag, measure=measure)
     
     for i, item in enumerate(results):
         if item['collocate'].lower() == collocate_to_rank.lower():
@@ -415,7 +433,7 @@ def get_phrase_ngrams(phrase, limit=10, where_clause="1=1", params=(), stop_word
     if not is_shared: conn.close()
     return results
 
-def get_phrase_collocates(phrase, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True):
+def get_phrase_collocates(phrase, window=5, limit=20, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, measure="Log-Likelihood"):
     conn, is_shared = get_connection()
     parts = phrase.split()
     length = len(parts)
@@ -514,33 +532,14 @@ def get_phrase_collocates(phrase, window=5, limit=20, where_clause="1=1", params
     freq_rows = safe_execute(conn, query_freq, (*candidate_tokens, *params)).fetchall()
     col_freq_map = {(r[0], r[1]): r[2] for r in freq_rows}
 
-    # Stage 3: Calculate Log-Likelihood in Python for phrase candidates
+    # Stage 3: Calculate association score in Python for phrase candidates
     results = []
     node_freq_f = float(node_freq)
     total_n_f = float(N)
 
-    def calc_ll(o11, col_freq):
-        e11 = (node_freq_f * col_freq) / total_n_f
-        if o11 <= e11 or e11 <= 0:
-            return None
-        
-        e12 = (node_freq_f * (total_n_f - col_freq)) / total_n_f
-        e21 = ((total_n_f - node_freq_f) * col_freq) / total_n_f
-        e22 = ((total_n_f - node_freq_f) * (total_n_f - col_freq)) / total_n_f
-        
-        o12 = max(0.0, node_freq_f - o11)
-        o21 = max(0.0, col_freq - o11)
-        o22 = max(0.0, total_n_f - (node_freq_f + col_freq - o11))
-
-        def part(o, e):
-            return o * math.log(o / e) if o > 0 and e > 0 else 0.0
-
-        score = 2.0 * (part(o11, e11) + part(o12, e12) + part(o21, e21) + part(o22, e22))
-        return score
-
     for tok, tag, o11, left_c, right_c in o11_rows:
         cf = col_freq_map.get((tok, tag), o11)
-        score = calc_ll(o11, cf)
+        score = _calc_association_score(o11, node_freq_f, cf, total_n_f, measure=measure)
         if score is not None:
             results.append({
                 'collocate': tok, 'tag': tag, 'freq': o11,
@@ -551,8 +550,8 @@ def get_phrase_collocates(phrase, window=5, limit=20, where_clause="1=1", params
     if not is_shared: conn.close()
     return results[:limit]
 
-def get_phrase_collocate_rank(phrase, collocate_to_rank, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True):
-    results = get_phrase_collocates(phrase, window=window, limit=1000, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=allowed_words, skip_punct=skip_punct)
+def get_phrase_collocate_rank(phrase, collocate_to_rank, window=5, where_clause="1=1", params=(), stop_words=None, allowed_words=None, skip_punct=True, measure="Log-Likelihood"):
+    results = get_phrase_collocates(phrase, window=window, limit=1000, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=allowed_words, skip_punct=skip_punct, measure=measure)
     
     for i, item in enumerate(results):
         if item['collocate'].lower() == collocate_to_rank.lower():

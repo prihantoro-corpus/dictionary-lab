@@ -1066,6 +1066,12 @@ def render():
     stop_words_str = st.sidebar.text_input("N-gram Stop Words", placeholder="in, the, of...")
     col_filter_help = "Advanced Collocate Filtering (word, _TAG, car*, etc.)"
     collocate_filter_str = st.sidebar.text_input("Collocate Filter", placeholder="word, _TAG, ...", help=col_filter_help)
+    st.sidebar.selectbox(
+        "Collocation Measure",
+        ["Log-Likelihood", "Log Dice", "Dice Coefficient", "Mutual Information"],
+        key="collocation_measure",
+        help="Statistical association measure used to rank collocates"
+    )
     
     stop_words = [s.strip() for s in stop_words_str.split(',')] if stop_words_str else []
     collocate_filter = [s.strip() for s in collocate_filter_str.split(',')] if collocate_filter_str else []
