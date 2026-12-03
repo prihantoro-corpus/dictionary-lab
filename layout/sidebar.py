@@ -1073,10 +1073,10 @@ def render():
         help="Statistical association measure used to rank collocates"
     )
     st.sidebar.checkbox(
-        "✨ GDEX Smart Examples",
+        "✨ SMART example extraction",
         value=True,
         key="use_gdex",
-        help="Rank concordance examples by readability, length, and sentence completeness (GDEX)"
+        help="Rank concordance examples by readability, length, and sentence completeness"
     )
     
     stop_words = [s.strip() for s in stop_words_str.split(',')] if stop_words_str else []
