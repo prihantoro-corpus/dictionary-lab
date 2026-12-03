@@ -78,6 +78,13 @@ def score_sentence(left_text, node_text, right_text, collocate: str | None = Non
     if all_caps > 1:
         score -= min(20.0, all_caps * 6.0)
 
+    # Prefer single-clause sentences (no or fewer commas)
+    comma_count = full_text.count(",")
+    if comma_count == 0:
+        score += 12.0
+    else:
+        score -= min(25.0, comma_count * 8.0)
+
     # 4. Target word position (avoid very start or very end)
     if len(left_tokens) >= 2 and len(right_tokens) >= 2:
         score += 8.0
