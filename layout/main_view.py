@@ -1594,7 +1594,7 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                                 if tokens[0] == query:
                                     pg_key = f"{query}+W+{pos}"
                                 elif tokens[1] == query:
-                                    pg_key = f"{pos}+{query}+W"
+                                    pg_key = f"W+{query}+{pos}"
                                 elif tokens[2] == query:
                                     pg_key = f"{pos}+W+{query}"
                                 else:
