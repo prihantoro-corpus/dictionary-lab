@@ -6,18 +6,29 @@ _PUNCT_ONLY_RE = re.compile(r"^[^\w\s]+$")
 _NOISY_CHAR_RE = re.compile(r"[<>{}\[\]|\\/~`^*_]")
 
 
-def score_sentence(left_text: str, node_text: str, right_text: str, collocate: str | None = None) -> float:
+def _to_text(val) -> str:
+    if not val:
+        return ""
+    if isinstance(val, (list, tuple)):
+        return " ".join(str(x) for x in val)
+    return str(val)
+
+
+def score_sentence(left_text, node_text, right_text, collocate: str | None = None) -> float:
     """
     Scores a concordance sentence using GDEX-inspired heuristics (Kilgarriff et al., 2008).
     Higher score = cleaner, more readable, more prototypical dictionary example.
     """
-    full_text = f"{left_text} {node_text} {right_text}".strip()
+    left_str = _to_text(left_text)
+    node_str = _to_text(node_text)
+    right_str = _to_text(right_text)
+    full_text = f"{left_str} {node_str} {right_str}".strip()
     if not full_text:
         return -100.0
 
-    left_tokens = left_text.split() if left_text else []
-    node_tokens = node_text.split() if node_text else []
-    right_tokens = right_text.split() if right_text else []
+    left_tokens = left_str.split() if left_str else []
+    node_tokens = node_str.split() if node_str else []
+    right_tokens = right_str.split() if right_str else []
     tokens = left_tokens + node_tokens + right_tokens
     n_tok = len(tokens)
 
