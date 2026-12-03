@@ -10,8 +10,12 @@ def _to_text(val) -> str:
     if not val:
         return ""
     if isinstance(val, (list, tuple)):
-        return " ".join(str(x) for x in val)
-    return str(val)
+        s = " ".join(str(x) for x in val)
+    else:
+        s = str(val)
+    # Strip sentence boundary tags if present before scoring
+    s = re.sub(r"</?s>", "", s).strip()
+    return s
 
 
 def score_sentence(left_text, node_text, right_text, collocate: str | None = None) -> float:
@@ -81,9 +85,9 @@ def score_sentence(left_text, node_text, right_text, collocate: str | None = Non
     # Prefer single-clause sentences (no or fewer commas)
     comma_count = full_text.count(",")
     if comma_count == 0:
-        score += 12.0
+        score += 15.0
     else:
-        score -= min(25.0, comma_count * 8.0)
+        score -= min(45.0, comma_count * 15.0)
 
     # 4. Target word position (avoid very start or very end)
     if len(left_tokens) >= 2 and len(right_tokens) >= 2:
