@@ -199,14 +199,18 @@ class CorpusParser:
         nlp = None
         if spacy_model:
             try:
-                # Try to load, if fails, download
+                # Try to load, if fails, download (only if site-packages is writable)
                 if not spacy.util.is_package(spacy_model):
-                    print(f"Downloading SpaCy model {spacy_model}...")
-                    download(spacy_model)
+                    site_packages_dir = os.path.dirname(os.path.dirname(spacy.__file__))
+                    if os.access(site_packages_dir, os.W_OK):
+                        print(f"Downloading SpaCy model {spacy_model}...")
+                        download(spacy_model)
+                    else:
+                        raise PermissionError(f"Cannot download {spacy_model} at runtime (read-only environment).")
                 nlp = spacy.load(spacy_model, disable=['ner', 'parser', 'textcat'])
                 if spacy_model.startswith('xx_'):
                     nlp.add_pipe('sentencizer') # Multi-lang needs sentencizer
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 print(f"Failed to load SpaCy model {spacy_model}: {e}. Will attempt Stanza fallback.")
                 nlp = None
 

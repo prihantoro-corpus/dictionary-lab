@@ -13,6 +13,7 @@ from pipeline.overrides_io import save_overrides
 from utils.ai_helper import get_ai_helper
 import matplotlib.pyplot as plt
 import uuid
+import html
 
 def parse_manual_list(text, delimiter="|"):
     """Parses text area input into a list of dicts/tuples."""
@@ -141,6 +142,43 @@ def render_sense_editor(token, tag, initial_data, where_clause="1=1", params=())
         m_examples = render_ai_field("KWIC Examples (manual)", initial_data.get('manual_examples', ''), f"edit_ex_{token}_{tag}", "generate_kwic_examples", is_area=True, placeholder="left | node | right")
         m_collo_ex = render_ai_field("Collocate Examples (manual)", initial_data.get('manual_collo_ex', ''), f"edit_collo_ex_{token}_{tag}", "generate_collocate_examples", is_area=True, placeholder="collocate | left | node | right")
 
+        st.write("---")
+        st.caption("Custom Fields")
+        cf_state_key = f"custom_fields_{token}_{tag}"
+        if cf_state_key not in st.session_state:
+            st.session_state[cf_state_key] = [dict(item) for item in initial_data.get('custom_fields', [])]
+
+        cf_list = st.session_state[cf_state_key]
+        indices_to_remove = []
+        for idx, cf_item in enumerate(cf_list):
+            c_cat, c_lbl, c_del = st.columns([2, 2, 0.5], vertical_alignment="bottom")
+            with c_cat:
+                cat_val = st.text_input("Category", value=cf_item.get("category", ""), key=f"cf_cat_{token}_{tag}_{idx}", placeholder="e.g. Dialect")
+            with c_lbl:
+                lbl_val = st.text_input("Label", value=cf_item.get("label", ""), key=f"cf_lbl_{token}_{tag}_{idx}", placeholder="e.g. London")
+            with c_del:
+                if st.button("🗑️", key=f"cf_del_{token}_{tag}_{idx}", help="Remove custom field"):
+                    indices_to_remove.append(idx)
+            desc_val = st.text_area("Description", value=cf_item.get("description", ""), key=f"cf_desc_{token}_{tag}_{idx}", placeholder="e.g. A word that means xxx, typically used by male", height=68)
+            cf_list[idx] = {
+                "category": cat_val,
+                "label": lbl_val,
+                "description": desc_val,
+            }
+
+        if indices_to_remove:
+            for idx in sorted(indices_to_remove, reverse=True):
+                cf_list.pop(idx)
+                for k_prefix in ("cf_cat", "cf_lbl", "cf_desc"):
+                    st.session_state.pop(f"{k_prefix}_{token}_{tag}_{idx}", None)
+            st.session_state[cf_state_key] = cf_list
+            st.rerun()
+
+        if st.button("➕ Add Custom Field", key=f"add_cf_{token}_{tag}"):
+            cf_list.append({"category": "", "label": "", "description": ""})
+            st.session_state[cf_state_key] = cf_list
+            st.rerun()
+
         if st.button("Save Changes", key=f"save_{token}_{tag}"):
             if token not in st.session_state['overrides']:
                 st.session_state['overrides'][token] = {}
@@ -149,6 +187,17 @@ def render_sense_editor(token, tag, initial_data, where_clause="1=1", params=())
                  # Only delete the old override if it was purely manual and they are renaming it
                  if st.session_state['overrides'][token][tag].get('is_manual'):
                      del st.session_state['overrides'][token][tag]
+
+            cleaned_custom_fields = [
+                {
+                    "category": item.get("category", "").strip(),
+                    "label": item.get("label", "").strip(),
+                    "description": item.get("description", "").strip(),
+                }
+                for item in cf_list
+                if item.get("category", "").strip() or item.get("label", "").strip() or item.get("description", "").strip()
+            ]
+            st.session_state[cf_state_key] = cleaned_custom_fields
                      
             st.session_state['overrides'][token][new_tag] = {
                 "pronunciation": new_pron,
@@ -159,6 +208,7 @@ def render_sense_editor(token, tag, initial_data, where_clause="1=1", params=())
                 "manual_collocates": m_collocs,
                 "manual_examples": m_examples,
                 "manual_collo_ex": m_collo_ex,
+                "custom_fields": cleaned_custom_fields,
                 "is_manual": True
             }
             # Auto-save to personal file
@@ -1409,6 +1459,25 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                     <div class="definition">{curr_def if curr_def else "<span style='color:#999; font-style:italic;'>No definition provided.</span>"}</div>
                 </div>
                 """, unsafe_allow_html=True)
+
+                custom_fields = override.get('custom_fields', [])
+                if custom_fields:
+                    cf_html_parts = []
+                    for cf in custom_fields:
+                        cat = html.escape(str(cf.get('category', '')).strip())
+                        lbl = html.escape(str(cf.get('label', '')).strip())
+                        desc = html.escape(str(cf.get('description', '')).strip())
+                        if not (cat or lbl or desc):
+                            continue
+                        cf_html_parts.append(
+                            f"<div style='margin-top:6px; font-size:14px;'>"
+                            f"<span style='font-weight:600; color:#4a90e2;'>{cat}</span> "
+                            f"<span style='font-weight:600; background:rgba(128,128,128,0.15); padding:1px 6px; border-radius:4px; margin:0 4px;'>{lbl}</span> "
+                            f"<span>{desc}</span>"
+                            f"</div>"
+                        )
+                    if cf_html_parts:
+                        st.markdown("".join(cf_html_parts), unsafe_allow_html=True)
                 
                 # Dictionary and Thesaurus Links (language-specific)
                 def_url, img_url = components.get_google_links(query, language)
@@ -1481,7 +1550,8 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                     "manual_trigrams": st.session_state.get(f"edit_tri_{query}_{tag}") or override.get('manual_trigrams', ''),
                     "manual_collocates": st.session_state.get(f"edit_coll_list_{query}_{tag}") or override.get('manual_collocates', ''),
                     "manual_examples": st.session_state.get(f"edit_ex_{query}_{tag}") or override.get('manual_examples', ''),
-                    "manual_collo_ex": st.session_state.get(f"edit_collo_ex_{query}_{tag}") or override.get('manual_collo_ex', '')
+                    "manual_collo_ex": st.session_state.get(f"edit_collo_ex_{query}_{tag}") or override.get('manual_collo_ex', ''),
+                    "custom_fields": override.get('custom_fields', [])
                 }, where_clause=where_clause, params=params)
                 
 
