@@ -364,15 +364,8 @@ def render():
                         key="mono_upload"
                     )
                     if uploaded_files:
-                        processed = []
-                        for uf in uploaded_files:
-                            try:
-                                with ConvertedFile(uf) as conv_path:
-                                    processed.append((uf.name, conv_path))
-                            except Exception as e:
-                                st.error(f"Failed to process {uf.name}: {e}")
-                        st.session_state['staged_files'] = processed
-                        st.info(f"📋 **{len(processed)} file(s) ready**")
+                        st.session_state['staged_files'] = [(uf.name, uf.getvalue()) for uf in uploaded_files]
+                        st.info(f"📋 **{len(uploaded_files)} file(s) ready**")
                     else:
                         st.session_state['staged_files'] = []
                 else:
@@ -555,13 +548,14 @@ def render():
                 parser = ingest.CorpusParser()
                 
                 for uploaded_file in st.session_state['staged_files']:
-                    # uploaded_file is a tuple (original_name, conv_path)
-                    original_name, conv_path = uploaded_file
+                    # uploaded_file is a tuple (original_name, raw_bytes)
+                    original_name, raw_bytes = uploaded_file
                     corpus_name_display = os.path.splitext(original_name)[0]
                     with st.spinner(f"Processing {original_name}..."):
                         try:
                             start_time = time.time()
-                            parser.process_file(conv_path, corpus_name_display, lang_code=st.session_state.get('corpus_language', 'English'))
+                            with ConvertedFile(original_name, raw_bytes) as conv:
+                                parser.process_file(conv.path, corpus_name_display, lang_code=st.session_state.get('corpus_language', 'English'))
                             end_time = time.time()
                             loaded_names.append(corpus_name_display)
                             st.success(f"Corpus '{corpus_name_display}' successfully loaded in {end_time - start_time:.2f} seconds.")
