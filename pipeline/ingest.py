@@ -234,6 +234,11 @@ class CorpusParser:
             if par_matches:
                 tt_par = os.path.abspath(par_matches[0])
         if tt_par and os.path.exists(tt_exe) and os.path.exists(tt_par):
+            if not sys.platform.startswith("win"):
+                try:
+                    os.chmod(tt_exe, 0o755)
+                except Exception:
+                    pass
             use_treetagger = True
             nlp = None
             stanza_nlp = None
