@@ -47,7 +47,8 @@ def main():
             stop_words=filters['stop_words'],
             collocate_filter=filters['collocate_filter'],
             skip_punct=filters.get('skip_punct', True),
-            no_corpora=filters.get('no_corpora', False)
+            no_corpora=filters.get('no_corpora', False),
+            display_settings=filters.get('display_settings')
         )
         
     end_render = time.time()

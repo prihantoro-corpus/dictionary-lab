@@ -1,0 +1,102 @@
+/* Premium UI – glassmorphism, dark mode, responsive */
+:root {
+  --bg: #fafafa;
+  --bg-dark: #1e1e1e;
+  --text: #222222;
+  --text-dark: #eeeeee;
+  --accent: #0068d4;
+  --card-bg: rgba(255,255,255,0.15);
+  --card-bg-dark: rgba(0,120,212,0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--bg-dark);
+    --text: var(--text-dark);
+    --card-bg: var(--card-bg-dark);
+  }
+}
+
+* { box-sizing: border-box; margin:0; padding:0; }
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+.header {
+  padding: 1rem;
+  text-align: center;
+  background: linear-gradient(135deg, #0068d4, #00c6ff);
+  color: #fff;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.8rem 1rem;
+  background: var(--card-bg);
+  margin: 0.5rem;
+  border-radius: 8px;
+}
+.controls label {
+  font-weight: 600;
+}
+.controls select {
+  padding: 0.3rem 0.5rem;
+  border-radius: 4px;
+  border: none;
+  background: rgba(255,255,255,0.2);
+  color: var(--text);
+  backdrop-filter: blur(4px);
+}
+.container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem;
+}
+.pos-list, .token-details {
+  flex: 1 1 280px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.card {
+  background: var(--card-bg);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.4rem;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: background .2s;
+}
+.card:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.card .arrow {
+  transition: transform .2s;
+  font-size: 0.9rem;
+}
+.card.open .arrow {
+  transform: rotate(90deg);
+}
+ul {
+  list-style: none;
+  padding-left: 0;
+}
+li.token-item {
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .2s;
+}
+li.token-item:hover {
+  background: var(--accent);
+  color: #fff;
+}
+@media (max-width: 600px) {
+  .container { flex-direction: column; }
+}

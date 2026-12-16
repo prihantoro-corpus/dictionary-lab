@@ -73,9 +73,22 @@ def attach_corpora(conn, corpora_names):
                     continue
                 attached_files.add(real_path)
                 
-                # Attach the database in read-only mode for querying
-                conn.execute(f"ATTACH '{db_file}' AS {safe_alias} (READ_ONLY)")
-                union_queries.append(f'SELECT * FROM {safe_alias}.tokens')
+                # Check if this physical file is already attached to conn under any alias
+                existing_dbs = {
+                    os.path.realpath(row[1]).lower(): row[0]
+                    for row in conn.execute("SELECT database_name, path FROM duckdb_databases() WHERE path IS NOT NULL").fetchall()
+                }
+                if real_path in existing_dbs:
+                    alias_to_use = existing_dbs[real_path]
+                else:
+                    # Attach the database in read-only mode for querying
+                    try:
+                        conn.execute(f"ATTACH IF NOT EXISTS '{db_file}' AS {safe_alias} (READ_ONLY)")
+                    except Exception as attach_err:
+                        if "already attached" not in str(attach_err).lower():
+                            raise
+                    alias_to_use = safe_alias
+                union_queries.append(f'SELECT * FROM {alias_to_use}.tokens')
             except Exception as e:
                 print(f"Failed to attach {db_file}: {e}")
 

@@ -9,9 +9,10 @@ def autocomplete(prefix, where_clause="1=1", params=(), limit=10):
         conn.close()
     return [str(r[0]) for r in res if r[0] is not None]
 
-def search_exact(token, where_clause="1=1", params=()):
+def search_exact(token, where_clause="1=1", params=(), enforce_case=False):
     conn, is_shared = get_connection()
-    query = f"SELECT * FROM tokens WHERE token ILIKE ? AND {where_clause}"
+    op = "=" if enforce_case else "ILIKE"
+    query = f"SELECT * FROM tokens WHERE token {op} ? AND {where_clause}"
     df = safe_execute(conn, query, (token, *params)).fetchdf()
     if not is_shared:
         conn.close()

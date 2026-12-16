@@ -149,35 +149,41 @@ def render_sense_editor(token, tag, initial_data, where_clause="1=1", params=())
             st.session_state[cf_state_key] = [dict(item) for item in initial_data.get('custom_fields', [])]
 
         cf_list = st.session_state[cf_state_key]
-        indices_to_remove = []
+
+        def _remove_cf(idx_to_rm):
+            st.session_state[cf_state_key].pop(idx_to_rm)
+            for k_prefix in ("cf_cat", "cf_lbl", "cf_desc"):
+                st.session_state.pop(f"{k_prefix}_{token}_{tag}_{idx_to_rm}", None)
+
+        def _add_cf():
+            st.session_state[cf_state_key].append({"category": "", "label": "", "description": ""})
+
         for idx, cf_item in enumerate(cf_list):
+            cat_key = f"cf_cat_{token}_{tag}_{idx}"
+            lbl_key = f"cf_lbl_{token}_{tag}_{idx}"
+            desc_key = f"cf_desc_{token}_{tag}_{idx}"
+            if cat_key not in st.session_state:
+                st.session_state[cat_key] = cf_item.get("category", "")
+            if lbl_key not in st.session_state:
+                st.session_state[lbl_key] = cf_item.get("label", "")
+            if desc_key not in st.session_state:
+                st.session_state[desc_key] = cf_item.get("description", "")
+
             c_cat, c_lbl, c_del = st.columns([2, 2, 0.5], vertical_alignment="bottom")
             with c_cat:
-                cat_val = st.text_input("Category", value=cf_item.get("category", ""), key=f"cf_cat_{token}_{tag}_{idx}", placeholder="e.g. Dialect")
+                cat_val = st.text_input("Category", key=cat_key, placeholder="e.g. Dialect")
             with c_lbl:
-                lbl_val = st.text_input("Label", value=cf_item.get("label", ""), key=f"cf_lbl_{token}_{tag}_{idx}", placeholder="e.g. London")
+                lbl_val = st.text_input("Label", key=lbl_key, placeholder="e.g. London")
             with c_del:
-                if st.button("🗑️", key=f"cf_del_{token}_{tag}_{idx}", help="Remove custom field"):
-                    indices_to_remove.append(idx)
-            desc_val = st.text_area("Description", value=cf_item.get("description", ""), key=f"cf_desc_{token}_{tag}_{idx}", placeholder="e.g. A word that means xxx, typically used by male", height=68)
+                st.button("🗑️", key=f"cf_del_{token}_{tag}_{idx}", help="Remove custom field", on_click=_remove_cf, args=(idx,))
+            desc_val = st.text_area("Description", key=desc_key, placeholder="e.g. A word that means xxx, typically used by male", height=68)
             cf_list[idx] = {
                 "category": cat_val,
                 "label": lbl_val,
                 "description": desc_val,
             }
 
-        if indices_to_remove:
-            for idx in sorted(indices_to_remove, reverse=True):
-                cf_list.pop(idx)
-                for k_prefix in ("cf_cat", "cf_lbl", "cf_desc"):
-                    st.session_state.pop(f"{k_prefix}_{token}_{tag}_{idx}", None)
-            st.session_state[cf_state_key] = cf_list
-            st.rerun()
-
-        if st.button("➕ Add Custom Field", key=f"add_cf_{token}_{tag}"):
-            cf_list.append({"category": "", "label": "", "description": ""})
-            st.session_state[cf_state_key] = cf_list
-            st.rerun()
+        st.button("➕ Add Custom Field", key=f"add_cf_{token}_{tag}", on_click=_add_cf)
 
         if st.button("Save Changes", key=f"save_{token}_{tag}"):
             if token not in st.session_state['overrides']:
@@ -220,7 +226,7 @@ def render_sense_editor(token, tag, initial_data, where_clause="1=1", params=())
                 st.success("Saved to session (Set personal file path in sidebar to persist)!")
             st.rerun()
 
-def render(where_clause="1=1", params=(), stop_words=None, collocate_filter=None, skip_punct=True, no_corpora=False):
+def render(where_clause="1=1", params=(), stop_words=None, collocate_filter=None, skip_punct=True, no_corpora=False, display_settings=None):
     if stop_words is None: stop_words = []
     if collocate_filter is None: collocate_filter = []
     
@@ -275,19 +281,24 @@ def render(where_clause="1=1", params=(), stop_words=None, collocate_filter=None
             st.markdown('<p id="cortex-title-bar">CORTEX DICTIONARY LAB</p>', unsafe_allow_html=True)
         with col_status:
             if loaded_corpora:
-                st.info(f"📚 **Actively Analyzing Corpus:** {', '.join(loaded_corpora)}")
+                active_lang = st.session_state.get('_source_language') or st.session_state.get('corpus_language', 'English')
+                st.info(f"📚 **Actively Analyzing Corpus:** {', '.join(loaded_corpora)}, **Lang is:** {active_lang}")
             else:
                 st.info("💡 **Getting Started**: Select one or more corpora from the sidebar to begin searching and indexing.")
 
         nav = st.radio("Navigation", ["Search", "Corpus Statistic", "Vocabulary Profiler"], horizontal=True, label_visibility="collapsed", key="main_nav")
 
         if nav == "Search":
-            st.text_input(
-                "Search word:",
-                placeholder="Enter a word to see its dictionary entry...",
-                key="search_box",
-                label_visibility="collapsed"
-            )
+            col_search, col_case = st.columns([8, 1.5], vertical_alignment="center")
+            with col_search:
+                st.text_input(
+                    "Search word:",
+                    placeholder="Enter a word to see its dictionary entry...",
+                    key="search_box",
+                    label_visibility="collapsed"
+                )
+            with col_case:
+                st.checkbox("Enforce case", key="enforce_case", help="Match exact letter case (e.g. WHO vs who)")
 
     with st.container(key="main_body"):
         if nav == "Corpus Statistic":
@@ -297,7 +308,7 @@ def render(where_clause="1=1", params=(), stop_words=None, collocate_filter=None
         elif nav == "Word Tracker":
             render_word_tracker_tab(where_clause, params)
         else:
-            render_search_tab(where_clause, params, stop_words, collocate_filter, skip_punct)
+            render_search_tab(where_clause, params, stop_words, collocate_filter, skip_punct, display_settings=display_settings)
 
 def _natural_sort_key(s):
     """Sorts strings naturally, e.g. 'Sublist 2' before 'Sublist 10', with 'Not in Wordlist' last."""
@@ -1145,7 +1156,8 @@ def render_multiword_view(query, where_clause, params, stop_words, collocate_fil
         st.caption("No strong word partners found.")
 
 
-def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_punct):
+def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_punct, display_settings=None):
+    display = display_settings or {}
     # Search input is rendered in the frozen header (see render()).
 
     # Use the widget's current value as the query
@@ -1170,7 +1182,8 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                  cols[i].button(sugg, key=f"sugg_{sugg}", on_click=cb_update_query, args=(sugg,))
 
         # 1. Exact Search (Filtered by your sidebar)
-        df = search.search_exact(query, where_clause, params)
+        enforce_case = st.session_state.get("enforce_case", False)
+        df = search.search_exact(query, where_clause, params, enforce_case=enforce_case)
         
         # 2. Check for manual overrides even if not in current corpus
         query_overrides = st.session_state['overrides'].get(query, {})
@@ -1408,13 +1421,16 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                 badges_html = " ".join(badges_list)
                 
                 # Build complete HTML for metadata row
-                html_parts = [pron_display, pron_links_html]
-                html_parts.append(f"<span style=\"font-size: 24px;\">Freq: <strong>{freq}</strong> {'(Manual)' if is_manual_freq else ''}</span>")
-                html_parts.append(badges_html)
-                html_parts.append(pmw_band_html)
-                html_parts.append(zipf_band_html)
-                if vol_band_html:
-                    html_parts.append(vol_band_html)
+                html_parts = []
+                if display.get("pronunciation_definition", True):
+                    html_parts.extend([pron_display, pron_links_html])
+                if display.get("frequency_badges", True):
+                    html_parts.append(f"<span style=\"font-size: 24px;\">Freq: <strong>{freq}</strong> {'(Manual)' if is_manual_freq else ''}</span>")
+                    html_parts.append(badges_html)
+                    html_parts.append(pmw_band_html)
+                    html_parts.append(zipf_band_html)
+                    if vol_band_html:
+                        html_parts.append(vol_band_html)
                 
                 # Filter out empty strings
                 html_parts = [p for p in html_parts if p]
@@ -1423,574 +1439,587 @@ def render_search_tab(where_clause, params, stop_words, collocate_filter, skip_p
                 combined_html = " ".join(html_parts)
                 
                 # Render metadata row + See Chart popover
-                c_meta1, c_meta2 = st.columns([8.5, 1.5], vertical_alignment="center")
-                with c_meta1:
-                    st.markdown(f'<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">{combined_html}</div>', unsafe_allow_html=True)
-                with c_meta2:
-                    if vol_res.get('success'):
-                        with st.popover("📈 See Chart", use_container_width=True):
-                            st.write(f"**Usage Volatility across '{selected_time_attr}':**")
-                            st.markdown(f"### {v_label}")
-                            st.caption(f"{v_desc} (CV = **{v_score:.3f}**, Mean PMW = **{vol_res.get('mean_pmw', 0):.2f}**)")
+                show_chart_popover = display.get("frequency_badges", True) and vol_res.get('success')
+                if combined_html or show_chart_popover:
+                    c_meta1, c_meta2 = st.columns([8.5, 1.5], vertical_alignment="center")
+                    with c_meta1:
+                        if combined_html:
+                            st.markdown(f'<div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">{combined_html}</div>', unsafe_allow_html=True)
+                    with c_meta2:
+                        if show_chart_popover:
+                            with st.popover("📈 See Chart", use_container_width=True):
+                                st.write(f"**Usage Volatility across '{selected_time_attr}':**")
+                                st.markdown(f"### {v_label}")
+                                st.caption(f"{v_desc} (CV = **{v_score:.3f}**, Mean PMW = **{vol_res.get('mean_pmw', 0):.2f}**)")
                             
-                            df_chart = vol_res.get('time_series_df')
-                            if df_chart is not None and not df_chart.empty:
-                                fig_p, ax_p = plt.subplots(figsize=(5, 2.5))
-                                ax_p.plot(df_chart['time_period'].astype(str), df_chart['pmw'], marker='o', color='#2196F3', linewidth=2)
-                                ax_p.set_xlabel(selected_time_attr, fontsize=8)
-                                ax_p.set_ylabel("PMW", fontsize=8)
-                                ax_p.grid(True, linestyle='--', alpha=0.5)
-                                plt.xticks(rotation=45, ha='right', fontsize=7)
-                                plt.tight_layout()
-                                st.pyplot(fig_p)
-                                st.dataframe(
-                                    df_chart.rename(columns={
-                                        'time_period': selected_time_attr,
-                                        'frequency': 'Freq',
-                                        'total_tokens': 'Total Tokens',
-                                        'pmw': 'PMW'
-                                    }),
-                                    use_container_width=True,
-                                    hide_index=True
-                                )
-                # Definition Block
-                st.markdown(f"""
-                <div class="sense-block">
-                    <div class="definition">{curr_def if curr_def else "<span style='color:#999; font-style:italic;'>No definition provided.</span>"}</div>
-                </div>
-                """, unsafe_allow_html=True)
+                                df_chart = vol_res.get('time_series_df')
+                                if df_chart is not None and not df_chart.empty:
+                                    fig_p, ax_p = plt.subplots(figsize=(5, 2.5))
+                                    ax_p.plot(df_chart['time_period'].astype(str), df_chart['pmw'], marker='o', color='#2196F3', linewidth=2)
+                                    ax_p.set_xlabel(selected_time_attr, fontsize=8)
+                                    ax_p.set_ylabel("PMW", fontsize=8)
+                                    ax_p.grid(True, linestyle='--', alpha=0.5)
+                                    plt.xticks(rotation=45, ha='right', fontsize=7)
+                                    plt.tight_layout()
+                                    st.pyplot(fig_p)
+                                    st.dataframe(
+                                        df_chart.rename(columns={
+                                            'time_period': selected_time_attr,
+                                            'frequency': 'Freq',
+                                            'total_tokens': 'Total Tokens',
+                                            'pmw': 'PMW'
+                                        }),
+                                        use_container_width=True,
+                                        hide_index=True
+                                    )
+                # Definition Block & External Links
+                if display.get("pronunciation_definition", True):
+                    st.markdown(f"""
+                    <div class="sense-block">
+                        <div class="definition">{curr_def if curr_def else "<span style='color:#999; font-style:italic;'>No definition provided.</span>"}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
 
-                custom_fields = override.get('custom_fields', [])
-                if custom_fields:
-                    cf_html_parts = []
-                    for cf in custom_fields:
-                        cat = html.escape(str(cf.get('category', '')).strip())
-                        lbl = html.escape(str(cf.get('label', '')).strip())
-                        desc = html.escape(str(cf.get('description', '')).strip())
-                        if not (cat or lbl or desc):
-                            continue
-                        cf_html_parts.append(
-                            f"<div style='margin-top:6px; font-size:14px;'>"
-                            f"<span style='font-weight:600; color:#4a90e2;'>{cat}</span> "
-                            f"<span style='font-weight:600; background:rgba(128,128,128,0.15); padding:1px 6px; border-radius:4px; margin:0 4px;'>{lbl}</span> "
-                            f"<span>{desc}</span>"
-                            f"</div>"
-                        )
-                    if cf_html_parts:
-                        st.markdown("".join(cf_html_parts), unsafe_allow_html=True)
-                
-                # Dictionary and Thesaurus Links (language-specific)
-                def_url, img_url = components.get_google_links(query, language)
-                google_links_html = f"<a href=\"{def_url}\" target=\"_blank\">Google Definition</a> • <a href=\"{img_url}\" target=\"_blank\">Google Images</a>"
+                    custom_fields = override.get('custom_fields', [])
+                    if custom_fields:
+                        cf_html_parts = []
+                        for cf in custom_fields:
+                            cat = html.escape(str(cf.get('category', '')).strip())
+                            lbl = html.escape(str(cf.get('label', '')).strip())
+                            desc = html.escape(str(cf.get('description', '')).strip())
+                            if not (cat or lbl or desc):
+                                continue
+                            cf_html_parts.append(
+                                f"<div style='margin-top:6px; font-size:14px;'>"
+                                f"<span style='font-weight:600; color:#4a90e2;'>{cat}</span> "
+                                f"<span style='font-weight:600; color:#2e9e6b; background:rgba(46,158,107,0.12); padding:1px 6px; border-radius:4px; margin:0 4px;'>{lbl}</span> "
+                                f"<span style='color:#e67e22;'>{desc}</span>"
+                                f"</div>"
+                            )
+                        if cf_html_parts:
+                            st.markdown("".join(cf_html_parts), unsafe_allow_html=True)
+                    
+                    # Dictionary and Thesaurus Links (language-specific)
+                    def_url, img_url = components.get_google_links(query, language)
+                    google_links_html = f"<a href=\"{def_url}\" target=\"_blank\">Google Definition</a> • <a href=\"{img_url}\" target=\"_blank\">Google Images</a>"
 
-                if language == 'English':
-                    st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\"><a href=\"https://www.collinsdictionary.com/dictionary/english/{query}\" target=\"_blank\">Collins Dictionary</a> • <a href=\"https://www.collinsdictionary.com/dictionary/english-thesaurus/{query}\" target=\"_blank\">Thesaurus</a> • {google_links_html}</div>", unsafe_allow_html=True)
-                elif language == 'Indonesian':
-                    # Single line construction for Indonesian links
-                    indo_links = [
-                        f"<a href=\"https://kbbi.kemendikdasmen.go.id/entri/{query}\" target=\"_blank\">KBBI (Kemendikbud)</a>",
-                        f"<a href=\"https://kbbi.web.id/{query}\" target=\"_blank\">KBBI (Web)</a>",
-                        f"<a href=\"https://tesaurus.kemendikdasmen.go.id/tematis/lema/{query}\" target=\"_blank\">Tesaurus</a>"
-                    ]
-                    st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\">{' • '.join(indo_links)} • {google_links_html}</div>", unsafe_allow_html=True)
-                else:
-                    st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\">{google_links_html}</div>", unsafe_allow_html=True)
+                    if language == 'English':
+                        st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\"><a href=\"https://www.collinsdictionary.com/dictionary/english/{query}\" target=\"_blank\">Collins Dictionary</a> • <a href=\"https://www.collinsdictionary.com/dictionary/english-thesaurus/{query}\" target=\"_blank\">Thesaurus</a> • {google_links_html}</div>", unsafe_allow_html=True)
+                    elif language == 'Indonesian':
+                        # Single line construction for Indonesian links
+                        indo_links = [
+                            f"<a href=\"https://kbbi.kemendikdasmen.go.id/entri/{query}\" target=\"_blank\">KBBI (Kemendikbud)</a>",
+                            f"<a href=\"https://kbbi.web.id/{query}\" target=\"_blank\">KBBI (Web)</a>",
+                            f"<a href=\"https://tesaurus.kemendikdasmen.go.id/tematis/lema/{query}\" target=\"_blank\">Tesaurus</a>"
+                        ]
+                        st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\">{' • '.join(indo_links)} • {google_links_html}</div>", unsafe_allow_html=True)
+                    else:
+                        st.markdown(f"<div style=\"font-size:12px; margin-top:5px;\">{google_links_html}</div>", unsafe_allow_html=True)
                 
                 # Navigation Rows
-                render_clickable_word_row("Words from same Lemma", same_lemma_words, key_prefix="lemma", context=tag)
-                related = search.get_related_words(query, limit=10)
-                render_clickable_word_row("Related Words", related, key_prefix="related", context=tag)
+                if display.get("related_words", True):
+                    render_clickable_word_row("Words from same Lemma", same_lemma_words, key_prefix="lemma", context=tag)
+                    related = search.get_related_words(query, limit=10)
+                    render_clickable_word_row("Related Words", related, key_prefix="related", context=tag)
+
                 # Volatility Expander
-                with st.expander("⏱️ CORTEX Word Volatility Tracker", expanded=False):
-                    avail_time_attrs = word_tracker.get_available_time_attributes(where_clause, params)
-                    if not avail_time_attrs:
-                        avail_time_attrs = ['corpus', 'doc_id', 'file_id']
-                    
-                    st.write("**Feature of Time (Select Attribute):**")
-                    sel_time_attr = st.radio(
-                        "Time Feature Attribute",
-                        options=avail_time_attrs,
-                        horizontal=True,
-                        key=f"vol_attr_radio_{query}_{tag}"
-                    )
-                    try:
-                        vol_res = word_tracker.calculate_word_volatility(query, sel_time_attr, where_clause, params, pos_tag=tag)
-                    except Exception:
-                        vol_res = {'success': False, 'message': 'Volatility calculation skipped due to memory constraints.'}
-                        st.warning('⚠️ Volatility calculation skipped due to memory constraints on the server.')
-                    if vol_res.get('success'):
-                        v_label = vol_res['volatility_label']
-                        v_score = vol_res['volatility_score']
-                        v_desc = vol_res['description']
-                        st.markdown(f"### {v_label}")
-                        std_d = vol_res.get('std_dev', 0.0)
-                        mean_p = vol_res.get('mean_pmw', 0.0)
-                        st.caption(f"{v_desc} (CV = **{v_score:.3f}** = StdDev **{std_d:.2f}** / Mean PMW **{mean_p:.2f}**)")
-                        st.info("💡 **What is CV?** Coefficient of Variation (CV = StdDev / Mean PMW) measures relative usage fluctuation over time. Scores: <0.40 (🟢 Stable), 0.40–0.84 (🟡 Moderate), ≥0.85 (🔴 Highly Volatile).")
+                if display.get("volatility_tracker", True):
+                    with st.expander("⏱️ CORTEX Word Volatility Tracker", expanded=False):
+                        avail_time_attrs = word_tracker.get_available_time_attributes(where_clause, params)
+                        if not avail_time_attrs:
+                            avail_time_attrs = ['corpus', 'doc_id', 'file_id']
                         
-                        df_ts_s = vol_res['time_series_df']
-                        if not df_ts_s.empty:
-                            fig_v, ax_v = plt.subplots(figsize=(5, 2))
-                            ax_v.plot(df_ts_s['time_period'].astype(str), df_ts_s['pmw'], marker='o', color='#2196F3', linewidth=2)
-                            ax_v.set_xlabel(sel_time_attr, fontsize=8)
-                            ax_v.set_ylabel("PMW", fontsize=8)
-                            ax_v.grid(True, linestyle='--', alpha=0.5)
-                            plt.xticks(rotation=45, ha='right', fontsize=7)
-                            plt.tight_layout()
-                            st.pyplot(fig_v)
+                        st.write("**Feature of Time (Select Attribute):**")
+                        sel_time_attr = st.radio(
+                            "Time Feature Attribute",
+                            options=avail_time_attrs,
+                            horizontal=True,
+                            key=f"vol_attr_radio_{query}_{tag}"
+                        )
+                        try:
+                            vol_res = word_tracker.calculate_word_volatility(query, sel_time_attr, where_clause, params, pos_tag=tag)
+                        except Exception:
+                            vol_res = {'success': False, 'message': 'Volatility calculation skipped due to memory constraints.'}
+                            st.warning('⚠️ Volatility calculation skipped due to memory constraints on the server.')
+                        if vol_res.get('success'):
+                            v_label = vol_res['volatility_label']
+                            v_score = vol_res['volatility_score']
+                            v_desc = vol_res['description']
+                            st.markdown(f"### {v_label}")
+                            std_d = vol_res.get('std_dev', 0.0)
+                            mean_p = vol_res.get('mean_pmw', 0.0)
+                            st.caption(f"{v_desc} (CV = **{v_score:.3f}** = StdDev **{std_d:.2f}** / Mean PMW **{mean_p:.2f}**)")
+                            st.info("💡 **What is CV?** Coefficient of Variation (CV = StdDev / Mean PMW) measures relative usage fluctuation over time. Scores: <0.40 (🟢 Stable), 0.40–0.84 (🟡 Moderate), ≥0.85 (🔴 Highly Volatile).")
+                            
+                            df_ts_s = vol_res['time_series_df']
+                            if not df_ts_s.empty:
+                                fig_v, ax_v = plt.subplots(figsize=(5, 2))
+                                ax_v.plot(df_ts_s['time_period'].astype(str), df_ts_s['pmw'], marker='o', color='#2196F3', linewidth=2)
+                                ax_v.set_xlabel(sel_time_attr, fontsize=8)
+                                ax_v.set_ylabel("PMW", fontsize=8)
+                                ax_v.grid(True, linestyle='--', alpha=0.5)
+                                plt.xticks(rotation=45, ha='right', fontsize=7)
+                                plt.tight_layout()
+                                st.pyplot(fig_v)
 
                 st.empty()  # minimal vertical spacer (replaces 10px div)
                 
                 # Form to Edit
-                render_sense_editor(query, tag, {
-                    "definition": curr_def,
-                    "pronunciation": st.session_state.get(f"edit_pron_{query}_{tag}") or pron,
-                    "frequency": st.session_state.get(f"edit_freq_{query}_{tag}") or freq,
-                    "manual_bigrams": st.session_state.get(f"edit_bi_{query}_{tag}") or override.get('manual_bigrams', ''),
-                    "manual_trigrams": st.session_state.get(f"edit_tri_{query}_{tag}") or override.get('manual_trigrams', ''),
-                    "manual_collocates": st.session_state.get(f"edit_coll_list_{query}_{tag}") or override.get('manual_collocates', ''),
-                    "manual_examples": st.session_state.get(f"edit_ex_{query}_{tag}") or override.get('manual_examples', ''),
-                    "manual_collo_ex": st.session_state.get(f"edit_collo_ex_{query}_{tag}") or override.get('manual_collo_ex', ''),
-                    "custom_fields": override.get('custom_fields', [])
-                }, where_clause=where_clause, params=params)
+                if display.get("sense_editor", True):
+                    render_sense_editor(query, tag, {
+                        "definition": curr_def,
+                        "pronunciation": st.session_state.get(f"edit_pron_{query}_{tag}") or pron,
+                        "frequency": st.session_state.get(f"edit_freq_{query}_{tag}") or freq,
+                        "manual_bigrams": st.session_state.get(f"edit_bi_{query}_{tag}") or override.get('manual_bigrams', ''),
+                        "manual_trigrams": st.session_state.get(f"edit_tri_{query}_{tag}") or override.get('manual_trigrams', ''),
+                        "manual_collocates": st.session_state.get(f"edit_coll_list_{query}_{tag}") or override.get('manual_collocates', ''),
+                        "manual_examples": st.session_state.get(f"edit_ex_{query}_{tag}") or override.get('manual_examples', ''),
+                        "manual_collo_ex": st.session_state.get(f"edit_collo_ex_{query}_{tag}") or override.get('manual_collo_ex', ''),
+                        "custom_fields": override.get('custom_fields', [])
+                    }, where_clause=where_clause, params=params)
                 
 
                 
                 st.divider()
                 
-                # N-Grams
-                # Classic N‑grams layout (bigram left, trigram right) with tabs
-                classic_tabs = st.tabs(["Classic N‑grams", "Pattern Gram"])
+                if display.get("ngrams", True):
+                    # N-Grams
+                    # Classic N‑grams layout (bigram left, trigram right) with tabs
+                    classic_tabs = st.tabs(["Classic N‑grams", "Pattern Gram"])
 
-                with classic_tabs[0]:
-                    # Bigram/Trigram Manual Overrides
-                    bi_over = parse_manual_list(override.get('manual_bigrams', ''))
-                    tri_over = parse_manual_list(override.get('manual_trigrams', ''))
+                    with classic_tabs[0]:
+                        # Bigram/Trigram Manual Overrides
+                        bi_over = parse_manual_list(override.get('manual_bigrams', ''))
+                        tri_over = parse_manual_list(override.get('manual_trigrams', ''))
 
-                    if bi_over or tri_over:
-                        ngrams = {
-                            'bi_search_word': [(r[0], r[1]) for r in bi_over if len(r) >= 2],
-                            'bi_word_search': [],
-                            'tri_s_w_w': [(r[0], r[1]) for r in tri_over if len(r) >= 2],
-                            'tri_w_s_w': [],
-                            'tri_w_w_s': []
-                        }
-                    else:
-                        ngrams = cache.get_ngrams(
+                        if bi_over or tri_over:
+                            ngrams = {
+                                'bi_search_word': [(r[0], r[1]) for r in bi_over if len(r) >= 2],
+                                'bi_word_search': [],
+                                'tri_s_w_w': [(r[0], r[1]) for r in tri_over if len(r) >= 2],
+                                'tri_w_s_w': [],
+                                'tri_w_w_s': []
+                            }
+                        else:
+                            ngrams = cache.get_ngrams(
+                                corpus_hash, query,
+                                where_clause=where_clause, params=params,
+                                stop_words=stop_words, skip_punct=skip_punct,
+                                pos_tag=tag
+                            )
+
+                        c_bi, c_tri = st.columns([4, 6])  # Left: Bigrams, Right: Trigrams
+
+                        # ----- Bigrams (left) -----
+                        with c_bi:
+                            st.caption("**Bigrams**")
+                            b1, b2 = st.columns(2)
+                            with b1:
+                                st.caption(f"{query} + Word")
+                                render_ngram_badges(
+                                    ngrams.get('bi_search_word', []),
+                                    key_prefix=f"bi_fwd_{query}_{tag}"
+                                )
+                            with b2:
+                                st.caption(f"Word + {query}")
+                                render_ngram_badges(
+                                    ngrams.get('bi_word_search', []),
+                                    key_prefix=f"bi_bwd_{query}_{tag}"
+                                )
+
+                        # ----- Trigrams (right) -----
+                        with c_tri:
+                            st.caption("**Trigrams**")
+                            t1, t2, t3 = st.columns(3)
+                            with t1:
+                                st.caption(f"{query}+W+W")
+                                render_ngram_badges(
+                                    ngrams.get('tri_s_w_w', []),
+                                    key_prefix=f"tri_fwd_{query}_{tag}"
+                                )
+                            with t2:
+                                st.caption(f"W+{query}+W")
+                                render_ngram_badges(
+                                    ngrams.get('tri_w_s_w', []),
+                                    key_prefix=f"tri_mid_{query}_{tag}"
+                                )
+                            with t3:
+                                st.caption(f"W+W+{query}")
+                                render_ngram_badges(
+                                    ngrams.get('tri_w_w_s', []),
+                                    key_prefix=f"tri_bwd_{query}_{tag}"
+                                )
+
+                            # Download Trigrams
+                            all_tri = []
+                            if ngrams['tri_s_w_w']:
+                                all_tri.extend([{'Type': f"{query}+W+W", 'Trigram': x[0], 'Freq': x[1]}
+                                                for x in ngrams['tri_s_w_w']])
+                            if ngrams['tri_w_s_w']:
+                                all_tri.extend([{'Type': f"W+{query}+W", 'Trigram': x[0], 'Freq': x[1]}
+                                                for x in ngrams['tri_w_s_w']])
+                            if ngrams['tri_w_w_s']:
+                                all_tri.extend([{'Type': f"W+W+{query}", 'Trigram': x[0], 'Freq': x[1]}
+                                                for x in ngrams['tri_w_w_s']])
+                            if all_tri:
+                                st.download_button(
+                                    "📥 CSV",
+                                    pd.DataFrame(all_tri).to_csv(index=False).encode('utf-8'),
+                                    f"trigrams_{query}.csv", "text/csv",
+                                    key=f"dl_tri_{query}_{tag}_{uuid.uuid4().hex[:8]}"
+                                )
+
+                    with classic_tabs[1]:
+                        # Pattern Gram (experimental POS‑tagged N‑grams)
+                        st.subheader("Pattern Gram")
+                        st.caption("Each pattern shows the POS context around the target word (W). Ranked by strength.")
+
+                        raw_ngrams = cache.get_ngrams(
                             corpus_hash, query,
                             where_clause=where_clause, params=params,
                             stop_words=stop_words, skip_punct=skip_punct,
-                            pos_tag=tag
+                            pos_tag=tag, include_tags=True,
                         )
 
-                    c_bi, c_tri = st.columns([4, 6])  # Left: Bigrams, Right: Trigrams
-
-                    # ----- Bigrams (left) -----
-                    with c_bi:
-                        st.caption("**Bigrams**")
-                        b1, b2 = st.columns(2)
-                        with b1:
-                            st.caption(f"{query} + Word")
-                            render_ngram_badges(
-                                ngrams.get('bi_search_word', []),
-                                key_prefix=f"bi_fwd_{query}_{tag}"
-                            )
-                        with b2:
-                            st.caption(f"Word + {query}")
-                            render_ngram_badges(
-                                ngrams.get('bi_word_search', []),
-                                key_prefix=f"bi_bwd_{query}_{tag}"
-                            )
-
-                    # ----- Trigrams (right) -----
-                    with c_tri:
-                        st.caption("**Trigrams**")
-                        t1, t2, t3 = st.columns(3)
-                        with t1:
-                            st.caption(f"{query}+W+W")
-                            render_ngram_badges(
-                                ngrams.get('tri_s_w_w', []),
-                                key_prefix=f"tri_fwd_{query}_{tag}"
-                            )
-                        with t2:
-                            st.caption(f"W+{query}+W")
-                            render_ngram_badges(
-                                ngrams.get('tri_w_s_w', []),
-                                key_prefix=f"tri_mid_{query}_{tag}"
-                            )
-                        with t3:
-                            st.caption(f"W+W+{query}")
-                            render_ngram_badges(
-                                ngrams.get('tri_w_w_s', []),
-                                key_prefix=f"tri_bwd_{query}_{tag}"
-                            )
-
-                        # Download Trigrams
-                        all_tri = []
-                        if ngrams['tri_s_w_w']:
-                            all_tri.extend([{'Type': f"{query}+W+W", 'Trigram': x[0], 'Freq': x[1]}
-                                            for x in ngrams['tri_s_w_w']])
-                        if ngrams['tri_w_s_w']:
-                            all_tri.extend([{'Type': f"W+{query}+W", 'Trigram': x[0], 'Freq': x[1]}
-                                            for x in ngrams['tri_w_s_w']])
-                        if ngrams['tri_w_w_s']:
-                            all_tri.extend([{'Type': f"W+W+{query}", 'Trigram': x[0], 'Freq': x[1]}
-                                            for x in ngrams['tri_w_w_s']])
-                        if all_tri:
-                            st.download_button(
-                                "📥 CSV",
-                                pd.DataFrame(all_tri).to_csv(index=False).encode('utf-8'),
-                                f"trigrams_{query}.csv", "text/csv",
-                                key=f"dl_tri_{query}_{tag}_{uuid.uuid4().hex[:8]}"
-                            )
-
-                with classic_tabs[1]:
-                    # Pattern Gram (experimental POS‑tagged N‑grams)
-                    st.subheader("Pattern Gram")
-                    st.caption("Each pattern shows the POS context around the target word (W). Ranked by strength.")
-
-                    raw_ngrams = cache.get_ngrams(
-                        corpus_hash, query,
-                        where_clause=where_clause, params=params,
-                        stop_words=stop_words, skip_punct=skip_punct,
-                        pos_tag=tag, include_tags=True,
-                    )
-
-                    # Build pattern_groups: {pattern: [(ngram, freq), ...]}
-                    # Labels use the actual search term and W for the other word position.
-                    pattern_groups: dict[str, list[tuple[str, int]]] = {}
-                    for _cat, rows in raw_ngrams.items():
-                        for ngram, pos, freq in rows:
-                            tokens = ngram.split()
-                            if len(tokens) == 2:
-                                pg_key = f"{query}+{pos}" if tokens[0] == query else f"{pos}+{query}"
-                            elif len(tokens) == 3:
-                                if tokens[0] == query:
-                                    pg_key = f"{query}+W+{pos}"
-                                elif tokens[1] == query:
-                                    pg_key = f"W+{query}+{pos}"
-                                elif tokens[2] == query:
-                                    pg_key = f"{pos}+W+{query}"
+                        # Build pattern_groups: {pattern: [(ngram, freq), ...]}
+                        # Labels use the actual search term and W for the other word position.
+                        pattern_groups: dict[str, list[tuple[str, int]]] = {}
+                        for _cat, rows in raw_ngrams.items():
+                            for ngram, pos, freq in rows:
+                                tokens = ngram.split()
+                                if len(tokens) == 2:
+                                    pg_key = f"{query}+{pos}" if tokens[0] == query else f"{pos}+{query}"
+                                elif len(tokens) == 3:
+                                    if tokens[0] == query:
+                                        pg_key = f"{query}+W+{pos}"
+                                    elif tokens[1] == query:
+                                        pg_key = f"W+{query}+{pos}"
+                                    elif tokens[2] == query:
+                                        pg_key = f"{pos}+W+{query}"
+                                    else:
+                                        pg_key = f"{pos}+W+{query}"
                                 else:
-                                    pg_key = f"{pos}+W+{query}"
-                            else:
-                                continue
-                            pattern_groups.setdefault(pg_key, []).append((ngram, freq))
+                                    continue
+                                pattern_groups.setdefault(pg_key, []).append((ngram, freq))
 
-                    if not pattern_groups:
-                        st.info("No POS-tagged n-gram data available for this word/tag.")
-                    else:
-                        # Compute rank metrics per pattern
-                        pattern_stats = {}
-                        for pg_key, items in pattern_groups.items():
-                            agg_freq = sum(f for _, f in items)
-                            n_patterns = len(items)
-                            pattern_stats[pg_key] = {
-                                "agg_freq": agg_freq,
-                                "n_patterns": n_patterns,
-                                "items": sorted(items, key=lambda x: x[1], reverse=True)
-                            }
-
-                        # Ranking basis selector
-                        rank_basis = st.radio(
-                            "Rank patterns by:",
-                            ["Aggregate Frequency", "Number of Patterns Captured"],
-                            index=0,
-                            horizontal=True,
-                            key=f"pg_rank_{query}_{tag}"
-                        )
-
-                        if rank_basis == "Aggregate Frequency":
-                            sort_key = "agg_freq"
-                            size_label = "Agg. Freq"
+                        if not pattern_groups:
+                            st.info("No POS-tagged n-gram data available for this word/tag.")
                         else:
-                            sort_key = "n_patterns"
-                            size_label = "# Patterns"
+                            # Compute rank metrics per pattern
+                            pattern_stats = {}
+                            for pg_key, items in pattern_groups.items():
+                                agg_freq = sum(f for _, f in items)
+                                n_patterns = len(items)
+                                pattern_stats[pg_key] = {
+                                    "agg_freq": agg_freq,
+                                    "n_patterns": n_patterns,
+                                    "items": sorted(items, key=lambda x: x[1], reverse=True)
+                                }
 
-                        # Sort patterns by chosen metric (descending = rank 1 = strongest)
-                        ranked = sorted(
-                            pattern_stats.items(),
-                            key=lambda kv: kv[1][sort_key],
-                            reverse=True
-                        )
+                            # Ranking basis selector
+                            rank_basis = st.radio(
+                                "Rank patterns by:",
+                                ["Aggregate Frequency", "Number of Patterns Captured"],
+                                index=0,
+                                horizontal=True,
+                                key=f"pg_rank_{query}_{tag}"
+                            )
 
-                        # ── Word Cloud (HTML/CSS) ─────────────────────────────
-                        import html as html_pg
-                        import math
-
-                        n = len(ranked)
-                        weights = [stats[sort_key] for _, stats in ranked]
-                        w_max, w_min = max(weights), min(weights)
-
-                        palette = [
-                            "#1565C0", "#2E7D32", "#EF6C00", "#6A1B9A",
-                            "#00838F", "#C62828", "#558B2F", "#4527A0",
-                            "#AD1457", "#E65100", "#283593", "#00695C",
-                        ]
-
-                        # Rank order: strongest first (top-left), flowing
-                        # left-to-right and wrapping to the next line.
-                        spans = []
-                        for i in range(n):
-                            pg_key, stats = ranked[i]
-                            w = stats[sort_key]
-                            # sqrt scaling keeps small patterns readable
-                            if w_max > w_min:
-                                norm = (math.sqrt(w) - math.sqrt(w_min)) / (math.sqrt(w_max) - math.sqrt(w_min))
+                            if rank_basis == "Aggregate Frequency":
+                                sort_key = "agg_freq"
+                                size_label = "Agg. Freq"
                             else:
-                                norm = 1.0
-                            size = 12 + norm * 26          # 12px → 38px
-                            weight = 800 if norm > 0.6 else (600 if norm > 0.3 else 500)
-                            opacity = 0.65 + 0.35 * norm
-                            color = palette[i % len(palette)]
-                            rotate = "none"
-                            examples = "&#10;".join(
-                                f"• {html_pg.escape(ng)} ({fr})" for ng, fr in stats["items"][:5]
-                            )
-                            tip = (
-                                f"#{i + 1} {html_pg.escape(pg_key)}&#10;"
-                                f"Agg. Freq: {stats['agg_freq']}&#10;"
-                                f"Patterns: {stats['n_patterns']}&#10;&#10;{examples}"
-                            )
-                            spans.append(
-                                f"<span class='pg-word' title='{tip}' style='font-size:{size:.0f}px;"
-                                f"font-weight:{weight};color:{color};opacity:{opacity:.2f};"
-                                f"transform:{rotate};'>{html_pg.escape(pg_key)}</span>"
+                                sort_key = "n_patterns"
+                                size_label = "# Patterns"
+
+                            # Sort patterns by chosen metric (descending = rank 1 = strongest)
+                            ranked = sorted(
+                                pattern_stats.items(),
+                                key=lambda kv: kv[1][sort_key],
+                                reverse=True
                             )
 
-                        cloud_html = f"""
-                        <style>
-                        .pg-cloud {{
-                            display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:baseline;
-                            gap:2px 14px; padding:10px 14px; border-radius:10px;
-                            background:radial-gradient(circle at center, #ffffff 0%, #f3f6fb 100%);
-                            border:1px solid #e3e8f0;
-                        }}
-                        .pg-word {{
-                            display:inline-block; line-height:1.05; cursor:default;
-                            font-family:'Segoe UI', 'Inter', sans-serif; letter-spacing:-0.5px;
-                            transition:transform .15s ease, opacity .15s ease, text-shadow .15s ease;
-                        }}
-                        .pg-word:hover {{
-                            opacity:1 !important; transform:scale(1.15) !important;
-                            text-shadow:0 2px 8px rgba(0,0,0,.18);
-                        }}
-                        </style>
-                        <div class='pg-cloud'>{''.join(spans)}</div>
-                        <div style='text-align:right;color:#888;font-size:11px;margin:2px 0 6px;'>
-                            Word size = {size_label} · hover for details
-                        </div>
-                        """
-                        cloud_html = "".join(ln.strip() for ln in cloud_html.splitlines())
-                        st.markdown(cloud_html, unsafe_allow_html=True)
+                            # ── Word Cloud (HTML/CSS) ─────────────────────────────
+                            import html as html_pg
+                            import math
 
-                        # ── Ranked Expanders (3-column grid) ──────────────────
-                        st.caption(f"Patterns ranked #1 → #{n} by **{rank_basis}** (left→right, top→bottom)")
-                        n_cols_pg = 3
-                        for row_start in range(0, n, n_cols_pg):
-                            row_cols = st.columns(n_cols_pg)
-                            for offset, (pg_key, stats) in enumerate(ranked[row_start:row_start + n_cols_pg]):
-                                rank_i = row_start + offset + 1
-                                agg_f = stats["agg_freq"]
-                                n_p   = stats["n_patterns"]
-                                with row_cols[offset]:
-                                    with st.expander(f"#{rank_i} {pg_key} · {agg_f} · {n_p}p"):
-                                        render_ngram_badges(
-                                            stats["items"][:5],
-                                            key_prefix=f"pg_{rank_i}_{pg_key}_{query}_{tag}"
-                                        )
+                            n = len(ranked)
+                            weights = [stats[sort_key] for _, stats in ranked]
+                            w_max, w_min = max(weights), min(weights)
+
+                            palette = [
+                                "#1565C0", "#2E7D32", "#EF6C00", "#6A1B9A",
+                                "#00838F", "#C62828", "#558B2F", "#4527A0",
+                                "#AD1457", "#E65100", "#283593", "#00695C",
+                            ]
+
+                            # Rank order: strongest first (top-left), flowing
+                            # left-to-right and wrapping to the next line.
+                            spans = []
+                            for i in range(n):
+                                pg_key, stats = ranked[i]
+                                w = stats[sort_key]
+                                # sqrt scaling keeps small patterns readable
+                                if w_max > w_min:
+                                    norm = (math.sqrt(w) - math.sqrt(w_min)) / (math.sqrt(w_max) - math.sqrt(w_min))
+                                else:
+                                    norm = 1.0
+                                size = 12 + norm * 26          # 12px → 38px
+                                weight = 800 if norm > 0.6 else (600 if norm > 0.3 else 500)
+                                opacity = 0.65 + 0.35 * norm
+                                color = palette[i % len(palette)]
+                                rotate = "none"
+                                examples = "&#10;".join(
+                                    f"• {html_pg.escape(ng)} ({fr})" for ng, fr in stats["items"][:5]
+                                )
+                                tip = (
+                                    f"#{i + 1} {html_pg.escape(pg_key)}&#10;"
+                                    f"Agg. Freq: {stats['agg_freq']}&#10;"
+                                    f"Patterns: {stats['n_patterns']}&#10;&#10;{examples}"
+                                )
+                                spans.append(
+                                    f"<span class='pg-word' title='{tip}' style='font-size:{size:.0f}px;"
+                                    f"font-weight:{weight};color:{color};opacity:{opacity:.2f};"
+                                    f"transform:{rotate};'>{html_pg.escape(pg_key)}</span>"
+                                )
+
+                            cloud_html = f"""
+                            <style>
+                            .pg-cloud {{
+                                display:flex; flex-wrap:wrap; justify-content:flex-start; align-items:baseline;
+                                gap:2px 14px; padding:10px 14px; border-radius:10px;
+                                background:radial-gradient(circle at center, #ffffff 0%, #f3f6fb 100%);
+                                border:1px solid #e3e8f0;
+                            }}
+                            .pg-word {{
+                                display:inline-block; line-height:1.05; cursor:default;
+                                font-family:'Segoe UI', 'Inter', sans-serif; letter-spacing:-0.5px;
+                                transition:transform .15s ease, opacity .15s ease, text-shadow .15s ease;
+                            }}
+                            .pg-word:hover {{
+                                opacity:1 !important; transform:scale(1.15) !important;
+                                text-shadow:0 2px 8px rgba(0,0,0,.18);
+                            }}
+                            </style>
+                            <div class='pg-cloud'>{''.join(spans)}</div>
+                            <div style='text-align:right;color:#888;font-size:11px;margin:2px 0 6px;'>
+                                Word size = {size_label} · hover for details
+                            </div>
+                            """
+                            cloud_html = "".join(ln.strip() for ln in cloud_html.splitlines())
+                            st.markdown(cloud_html, unsafe_allow_html=True)
+
+                            # ── Ranked Expanders (3-column grid) ──────────────────
+                            st.caption(f"Patterns ranked #1 → #{n} by **{rank_basis}** (left→right, top→bottom)")
+                            n_cols_pg = 3
+                            for row_start in range(0, n, n_cols_pg):
+                                row_cols = st.columns(n_cols_pg)
+                                for offset, (pg_key, stats) in enumerate(ranked[row_start:row_start + n_cols_pg]):
+                                    rank_i = row_start + offset + 1
+                                    agg_f = stats["agg_freq"]
+                                    n_p   = stats["n_patterns"]
+                                    with row_cols[offset]:
+                                        with st.expander(f"#{rank_i} {pg_key} · {agg_f} · {n_p}p"):
+                                            render_ngram_badges(
+                                                stats["items"][:5],
+                                                key_prefix=f"pg_{rank_i}_{pg_key}_{query}_{tag}"
+                                            )
                 
                 # Collocates
-                st.subheader("Top-20 Collocates")
+                collocs = []
+                if display.get("collocates", True):
+                    st.subheader("Top-20 Collocates")
                 
-                color_options = {
-                    "Nouns (Blue)": ['NN', 'NNS', 'NP', 'NPS', 'NNP', 'NNPS'],
-                    "Verbs (Red)": ['VV', 'VVP', 'VVZ', 'VVD', 'VVG', 'VVN', 'VB', 'VH'],
-                    "Adjectives (Green)": ['JJ', 'JJR', 'JJS'],
-                    "Adverbs (Purple)": ['RB', 'RBR', 'RBS'],
-                    "Prepositions (Brown)": ['IN'],
-                    "Others": ['DT', 'PRP', 'PP', 'PP$', 'MD', 'CD', 'FW']
-                }
-                selected_colors = st.multiselect("Filter Collocates by POS Category", options=list(color_options.keys()), default=list(color_options.keys()), key=f"pos_filter_{query}_{tag}")
-                allowed_pos_tags = []
-                for sc in selected_colors:
-                    allowed_pos_tags.extend(color_options[sc])
+                    color_options = {
+                        "Nouns (Blue)": ['NN', 'NNS', 'NP', 'NPS', 'NNP', 'NNPS'],
+                        "Verbs (Red)": ['VV', 'VVP', 'VVZ', 'VVD', 'VVG', 'VVN', 'VB', 'VH'],
+                        "Adjectives (Green)": ['JJ', 'JJR', 'JJS'],
+                        "Adverbs (Purple)": ['RB', 'RBR', 'RBS'],
+                        "Prepositions (Brown)": ['IN'],
+                        "Others": ['DT', 'PRP', 'PP', 'PP$', 'MD', 'CD', 'FW']
+                    }
+                    selected_colors = st.multiselect("Filter Collocates by POS Category", options=list(color_options.keys()), default=list(color_options.keys()), key=f"pos_filter_{query}_{tag}")
+                    allowed_pos_tags = []
+                    for sc in selected_colors:
+                        allowed_pos_tags.extend(color_options[sc])
                 
-                colloc_measure = st.session_state.get("collocation_measure", "Log-Likelihood")
-                measure_abbr = {"Log-Likelihood": "LL", "Log Dice": "Log Dice", "Dice Coefficient": "Dice", "Mutual Information": "MI"}.get(colloc_measure, colloc_measure)
-                coll_over = parse_manual_list(override.get('manual_collocates', ''))
-                if coll_over:
-                    collocs = [{'collocate': r[0], 'score': float(r[1]) if len(r)>1 and r[1].replace('.', '', 1).isdigit() else 0.0, 'freq': 0} for r in coll_over]
-                    collocs_subset = collocs[:20]
-                else:
-                    raw_collocs = cache.get_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct, pos_tag=tag, measure=colloc_measure)
-                    collocs = []
-                    for c in raw_collocs:
-                        ctag = c.get('tag', '')
-                        if ctag in allowed_pos_tags or ctag[:2] in [t[:2] for t in allowed_pos_tags]:
-                            collocs.append(c)
-                        elif "Others" in selected_colors and ctag not in sum(color_options.values(), []):
-                            collocs.append(c)
-                    collocs_subset = collocs[:20]
+                    colloc_measure = st.session_state.get("collocation_measure", "Log-Likelihood")
+                    measure_abbr = {"Log-Likelihood": "LL", "Log Dice": "Log Dice", "Dice Coefficient": "Dice", "Mutual Information": "MI"}.get(colloc_measure, colloc_measure)
+                    coll_over = parse_manual_list(override.get('manual_collocates', ''))
+                    if coll_over:
+                        collocs = [{'collocate': r[0], 'score': float(r[1]) if len(r)>1 and r[1].replace('.', '', 1).isdigit() else 0.0, 'freq': 0} for r in coll_over]
+                        collocs_subset = collocs[:20]
+                    else:
+                        raw_collocs = cache.get_collocates(corpus_hash, query, limit=100, where_clause=where_clause, params=params, stop_words=stop_words, allowed_words=collocate_filter, skip_punct=skip_punct, pos_tag=tag, measure=colloc_measure)
+                        collocs = []
+                        for c in raw_collocs:
+                            ctag = c.get('tag', '')
+                            if ctag in allowed_pos_tags or ctag[:2] in [t[:2] for t in allowed_pos_tags]:
+                                collocs.append(c)
+                            elif "Others" in selected_colors and ctag not in sum(color_options.values(), []):
+                                collocs.append(c)
+                        collocs_subset = collocs[:20]
                 
-                if collocs_subset:
-                    # Create Tabs
-                    c_tab1, c_tab2 = st.tabs(["📋 List View", "🕸️ Network Graph"])
+                    if collocs_subset:
+                        # Create Tabs
+                        c_tab1, c_tab2 = st.tabs(["📋 List View", "🕸️ Network Graph"])
                     
-                    with c_tab1:
-                        chunk_size = 5
-                        chunks = [collocs_subset[i:i + chunk_size] for i in range(0, len(collocs_subset), chunk_size)]
+                        with c_tab1:
+                            chunk_size = 5
+                            chunks = [collocs_subset[i:i + chunk_size] for i in range(0, len(collocs_subset), chunk_size)]
                         
-                        cols_grid = st.columns(4)
+                            cols_grid = st.columns(4)
                         
-                        for col_idx, chunk in enumerate(chunks):
-                            if col_idx < 4:
-                                with cols_grid[col_idx]:
-                                    for item in chunk:
-                                        col_txt = item['collocate']
-                                        col_tag = item.get('tag', '')
-                                        score_val = item.get('score', item.get('LL', 0))
-                                        freq_val = item.get('freq', 0)
+                            for col_idx, chunk in enumerate(chunks):
+                                if col_idx < 4:
+                                    with cols_grid[col_idx]:
+                                        for item in chunk:
+                                            col_txt = item['collocate']
+                                            col_tag = item.get('tag', '')
+                                            score_val = item.get('score', item.get('LL', 0))
+                                            freq_val = item.get('freq', 0)
                                         
-                                        score_fmt = f"{score_val:.3f}" if colloc_measure == "Dice Coefficient" else f"{score_val:.1f}"
-                                        if st.button(
-                                            f"{col_txt} ({score_fmt} {measure_abbr})", 
-                                            key=f"coll_{col_txt}_{col_tag}_{tag}", 
-                                            help=f"Frequency: {freq_val}\n{colloc_measure} ({measure_abbr}): {score_val:.4f}",
-                                            use_container_width=True
-                                        ):
-                                            st.session_state.query = col_txt
-                                            st.rerun()
+                                            score_fmt = f"{score_val:.3f}" if colloc_measure == "Dice Coefficient" else f"{score_val:.1f}"
+                                            if st.button(
+                                                f"{col_txt} ({score_fmt} {measure_abbr})", 
+                                                key=f"coll_{col_txt}_{col_tag}_{tag}", 
+                                                help=f"Frequency: {freq_val}\n{colloc_measure} ({measure_abbr}): {score_val:.4f}",
+                                                use_container_width=True
+                                            ):
+                                                st.session_state.query = col_txt
+                                                st.rerun()
                     
-                    with c_tab2:
-                        st.caption("Collocates positioned by left/right dominance. Distance = Strength.")
-                        c_size = st.slider("Chart Size", 0.5, 2.0, 1.0, 0.1, key=f"size_{query}_{tag}")
+                        with c_tab2:
+                            st.caption("Collocates positioned by left/right dominance. Distance = Strength.")
+                            c_size = st.slider("Chart Size", 0.5, 2.0, 1.0, 0.1, key=f"size_{query}_{tag}")
                         
-                        examples_dict = {}
-                        if not coll_over:
-                            for item in collocs_subset:
-                                c_word = item['collocate']
-                                kwic_line = cache.get_collocate_kwic(corpus_hash, query, c_word, window=5, limit=1, where_clause=where_clause, params=params, pos_tag=tag)
-                                if kwic_line:
-                                    kl = kwic_line[0]
-                                    l_str = " ".join(kl['left']) if isinstance(kl['left'], list) else str(kl['left'])
-                                    r_str = " ".join(kl['right']) if isinstance(kl['right'], list) else str(kl['right'])
-                                    if kl.get('full_sentence'):
-                                        examples_dict[c_word] = f"{l_str} {kl['node']} {r_str}"
-                                    else:
-                                        examples_dict[c_word] = f"... {l_str} {kl['node']} {r_str} ..."
+                            examples_dict = {}
+                            if not coll_over:
+                                for item in collocs_subset:
+                                    c_word = item['collocate']
+                                    kwic_line = cache.get_collocate_kwic(corpus_hash, query, c_word, window=5, limit=1, where_clause=where_clause, params=params, pos_tag=tag)
+                                    if kwic_line:
+                                        kl = kwic_line[0]
+                                        l_str = " ".join(kl['left']) if isinstance(kl['left'], list) else str(kl['left'])
+                                        r_str = " ".join(kl['right']) if isinstance(kl['right'], list) else str(kl['right'])
+                                        if kl.get('full_sentence'):
+                                            examples_dict[c_word] = f"{l_str} {kl['node']} {r_str}"
+                                        else:
+                                            examples_dict[c_word] = f"... {l_str} {kl['node']} {r_str} ..."
                         
-                        components.render_collocate_chart(collocs_subset, node_word=query, chart_size=c_size, examples_dict=examples_dict)
+                            components.render_collocate_chart(collocs_subset, node_word=query, chart_size=c_size, examples_dict=examples_dict)
                     
+                        st.divider()
+                    
+                        df_collocs = pd.DataFrame(collocs)
+                        csv_collocs = df_collocs.to_csv(index=False).encode('utf-8')
+                        st.download_button("📥 Download Full Collocates", csv_collocs, f"collocates_{query}_{tag}.csv", "text/csv", key=f"dl_coll_{query}_{tag}")
+                    else:
+                        st.info("No collocates found.")
+                
                     st.divider()
-                    
-                    df_collocs = pd.DataFrame(collocs)
-                    csv_collocs = df_collocs.to_csv(index=False).encode('utf-8')
-                    st.download_button("📥 Download Full Collocates", csv_collocs, f"collocates_{query}_{tag}.csv", "text/csv", key=f"dl_coll_{query}_{tag}")
-                else:
-                    st.info("No collocates found.")
                 
-                st.divider()
+                    # KWIC Examples
+                if display.get("examples", True):
+                    st.subheader("Examples")
+                    ex_over = parse_manual_list(override.get('manual_examples', ''))
                 
-                # KWIC Examples
-                st.subheader("Examples")
-                ex_over = parse_manual_list(override.get('manual_examples', ''))
+                    if ex_over:
+                        kwic_lines = [{'left': r[0], 'node': r[1], 'right': r[2]} for r in ex_over if len(r) >= 3]
+                    else:
+                        use_gdex = st.session_state.get("use_gdex", True)
+                        kwic_lines = cache.get_kwic_lines(corpus_hash, query, where_clause=where_clause, params=params, limit=10, pos_tag=tag, use_gdex=use_gdex)
+                        if parallel_tgt:
+                            kwic_lines = cache.get_parallel_extra(corpus_hash, kwic_lines, parallel_tgt)
                 
-                if ex_over:
-                    kwic_lines = [{'left': r[0], 'node': r[1], 'right': r[2]} for r in ex_over if len(r) >= 3]
-                else:
-                    use_gdex = st.session_state.get("use_gdex", True)
-                    kwic_lines = cache.get_kwic_lines(corpus_hash, query, where_clause=where_clause, params=params, limit=10, pos_tag=tag, use_gdex=use_gdex)
-                    if parallel_tgt:
-                        kwic_lines = cache.get_parallel_extra(corpus_hash, kwic_lines, parallel_tgt)
+                    if kwic_lines:
+                         df_kwic = pd.DataFrame(kwic_lines)
+                         csv_kwic = df_kwic.to_csv(index=False).encode('utf-8')
+                         st.download_button("📥 Download Examples", csv_kwic, f"examples_{query}_{tag}.csv", "text/csv", key=f"dl_kwic_{query}_{tag}")
                 
-                if kwic_lines:
-                     df_kwic = pd.DataFrame(kwic_lines)
-                     csv_kwic = df_kwic.to_csv(index=False).encode('utf-8')
-                     st.download_button("📥 Download Examples", csv_kwic, f"examples_{query}_{tag}.csv", "text/csv", key=f"dl_kwic_{query}_{tag}")
+                    for line in kwic_lines:
+                         if line.get('full_sentence') or parallel_tgt:
+                             components.render_collocate_example(line['left'], line['node'], line['right'], translation=line.get('translation'))
+                         else:
+                             st.markdown(f"""
+                            <div style="display: flex; justify-content: center; font-family: monospace; font-size: 0.95rem; margin-bottom: 4px;">
+                                <span style="text-align: right; width: 45%; margin-right: 10px;">{line['left']}</span>
+                                <span style="font-weight: bold; color: #c00;">{line['node']}</span>
+                                <span style="text-align: left; width: 45%; margin-left: 10px;">{line['right']}</span>
+                            </div>
+                            """, unsafe_allow_html=True)
                 
-                for line in kwic_lines:
-                     if line.get('full_sentence') or parallel_tgt:
-                         components.render_collocate_example(line['left'], line['node'], line['right'], translation=line.get('translation'))
-                     else:
-                         st.markdown(f"""
-                        <div style="display: flex; justify-content: center; font-family: monospace; font-size: 0.95rem; margin-bottom: 4px;">
-                            <span style="text-align: right; width: 45%; margin-right: 10px;">{line['left']}</span>
-                            <span style="font-weight: bold; color: #c00;">{line['node']}</span>
-                            <span style="text-align: left; width: 45%; margin-left: 10px;">{line['right']}</span>
-                        </div>
-                        """, unsafe_allow_html=True)
-                
-                if st.button("Choose", key=f"btn_choose_kwic_{query}_{tag}", help="Select specific lines"):
-                    open_selection_dialog(query, tag, "general", where_clause=where_clause, params=params)
+                    if st.button("Choose", key=f"btn_choose_kwic_{query}_{tag}", help="Select specific lines"):
+                        open_selection_dialog(query, tag, "general", where_clause=where_clause, params=params)
 
-                # Collocations & Examples
-                st.subheader("Examples by Collocates")
+                    # Collocations & Examples
+                if display.get("collocate_examples", True):
+                    st.subheader("Examples by Collocates")
                 
-                collo_ex_over = parse_manual_list(override.get('manual_collo_ex', ''))
+                    collo_ex_over = parse_manual_list(override.get('manual_collo_ex', ''))
                 
-                if collo_ex_over:
-                     df_collo_ex = pd.DataFrame(collo_ex_over, columns=['Collocate', 'Left', 'Node', 'Right'])
-                     csv_collo_ex = df_collo_ex.to_csv(index=False).encode('utf-8')
-                     st.download_button("📥 Download Collocate Examples", csv_collo_ex, f"collo_examples_{query}.csv", "text/csv", key=f"dl_ce_{query}_{tag}")
+                    if collo_ex_over:
+                         df_collo_ex = pd.DataFrame(collo_ex_over, columns=['Collocate', 'Left', 'Node', 'Right'])
+                         csv_collo_ex = df_collo_ex.to_csv(index=False).encode('utf-8')
+                         st.download_button("📥 Download Collocate Examples", csv_collo_ex, f"collo_examples_{query}.csv", "text/csv", key=f"dl_ce_{query}_{tag}")
 
-                if collo_ex_over:
-                    manual_collo_data = {}
-                    for r in collo_ex_over:
-                         if len(r) >= 4:
-                            col_word = r[0]
-                            if col_word not in manual_collo_data: manual_collo_data[col_word] = []
-                            manual_collo_data[col_word].append({'left': r[1], 'node': r[2], 'right': r[3], 'col_token': col_word})
+                    if collo_ex_over:
+                        manual_collo_data = {}
+                        for r in collo_ex_over:
+                             if len(r) >= 4:
+                                col_word = r[0]
+                                if col_word not in manual_collo_data: manual_collo_data[col_word] = []
+                                manual_collo_data[col_word].append({'left': r[1], 'node': r[2], 'right': r[3], 'col_token': col_word})
                     
-                    for col_word, examples in manual_collo_data.items():
-                        with st.expander(f"**{col_word}**", expanded=False):
-                            for ex in examples:
-                                components.render_collocate_example(ex['left'], ex['node'], ex['right'], ex['col_token'])
-                            if st.button("Edit", key=f"edit_coll_sel_{query}_{tag}_{col_word}"):
-                                 open_selection_dialog(query, tag, "collocate", collocate_word=col_word, where_clause=where_clause, params=params)
-                else:
-                    top_collocs = [c['collocate'] for c in collocs[:3]]
-                    if top_collocs:
-                         for col_word in top_collocs:
-                            with st.expander(f"Usage with '{col_word}'", expanded=False):
-                                col_examples = cache.get_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, pos_tag=tag, use_gdex=st.session_state.get("use_gdex", True))
-                                if parallel_tgt:
-                                    col_examples = cache.get_parallel_extra(corpus_hash, col_examples, parallel_tgt)
-                                if col_examples:
-                                    for ex in col_examples:
-                                         components.render_collocate_example(ex['left'], ex['node'], ex['right'], ex['col_token'], translation=ex.get('translation'))
+                        for col_word, examples in manual_collo_data.items():
+                            with st.expander(f"**{col_word}**", expanded=False):
+                                for ex in examples:
+                                    components.render_collocate_example(ex['left'], ex['node'], ex['right'], ex['col_token'])
+                                if st.button("Edit", key=f"edit_coll_sel_{query}_{tag}_{col_word}"):
+                                     open_selection_dialog(query, tag, "collocate", collocate_word=col_word, where_clause=where_clause, params=params)
+                    else:
+                        top_collocs = [c['collocate'] for c in collocs[:3]]
+                        if top_collocs:
+                             for col_word in top_collocs:
+                                with st.expander(f"Usage with '{col_word}'", expanded=False):
+                                    col_examples = cache.get_collocate_kwic(corpus_hash, query, col_word, where_clause=where_clause, params=params, limit=3, pos_tag=tag, use_gdex=st.session_state.get("use_gdex", True))
+                                    if parallel_tgt:
+                                        col_examples = cache.get_parallel_extra(corpus_hash, col_examples, parallel_tgt)
+                                    if col_examples:
+                                        for ex in col_examples:
+                                             components.render_collocate_example(ex['left'], ex['node'], ex['right'], ex['col_token'], translation=ex.get('translation'))
                                 
-                                if st.button("Choose", key=f"btn_choose_coll_{query}_{tag}_{col_word}"):
-                                    open_selection_dialog(query, tag, "collocate", collocate_word=col_word, where_clause=where_clause, params=params)
-                    else:
-                         st.caption("No strong word partners found.")
-                
-                st.divider()
-                p_path = st.session_state.get('personal_file_path')
-                if st.button("💾 Save Entry to Personal File", key=f"save_personal_{query}_{tag}"):
-                    if p_path:
-                        if query not in st.session_state['overrides']:
-                            st.session_state['overrides'][query] = {}
-                        
-                        st.session_state['overrides'][query][tag] = {
-                            "definition": curr_def,
-                            "pronunciation": pron,
-                            "frequency": freq,
-                            "manual_bigrams": override.get('manual_bigrams', ''),
-                            "manual_trigrams": override.get('manual_trigrams', ''),
-                            "manual_collocates": override.get('manual_collocates', ''),
-                            "manual_examples": override.get('manual_examples', ''),
-                            "manual_collo_ex": override.get('manual_collo_ex', ''),
-                            "is_manual": True
-                        }
-                        if save_overrides(p_path, st.session_state['overrides']):
-                            st.success(f"Entry for '{query}' saved to {p_path}!")
+                                    if st.button("Choose", key=f"btn_choose_coll_{query}_{tag}_{col_word}"):
+                                        open_selection_dialog(query, tag, "collocate", collocate_word=col_word, where_clause=where_clause, params=params)
                         else:
-                            st.error("Failed to save to personal file.")
-                    else:
-                        st.warning("⚠️ Please set a 'Personal Overrides File Path' in the sidebar first.")
+                             st.caption("No strong word partners found.")
+                
+                    st.divider()
+                    p_path = st.session_state.get('personal_file_path')
+                    if st.button("💾 Save Entry to Personal File", key=f"save_personal_{query}_{tag}"):
+                        if p_path:
+                            if query not in st.session_state['overrides']:
+                                st.session_state['overrides'][query] = {}
+                        
+                            st.session_state['overrides'][query][tag] = {
+                                "definition": curr_def,
+                                "pronunciation": pron,
+                                "frequency": freq,
+                                "manual_bigrams": override.get('manual_bigrams', ''),
+                                "manual_trigrams": override.get('manual_trigrams', ''),
+                                "manual_collocates": override.get('manual_collocates', ''),
+                                "manual_examples": override.get('manual_examples', ''),
+                                "manual_collo_ex": override.get('manual_collo_ex', ''),
+                                "is_manual": True
+                            }
+                            if save_overrides(p_path, st.session_state['overrides']):
+                                st.success(f"Entry for '{query}' saved to {p_path}!")
+                            else:
+                                st.error("Failed to save to personal file.")
+                        else:
+                            st.warning("⚠️ Please set a 'Personal Overrides File Path' in the sidebar first.")
 
-        # "Add Sense" Tab content
+            # "Add Sense" Tab content
         with tabs[-1]:
             st.header("Add New Sense")
             st.info("Manually define all fields for a new sense.")

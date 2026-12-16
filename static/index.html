@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Advanced N‑Gram Explorer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="header">
+    <h1>Advanced N‑Gram Explorer</h1>
+  </header>
+
+  <section class="controls">
+    <label for="corpusSelect">Corpus:</label>
+    <select id="corpusSelect">
+      <option value="user">My Workspace</option>
+      <option value="news">news (built‑in)</option>
+      <option value="wiki">wiki (built‑in)</option>
+    </select>
+
+    <label for="ngSelect">N‑gram size:</label>
+    <select id="ngSelect">
+      <option value="2" selected>2‑gram</option>
+      <option value="3">3‑gram</option>
+      <option value="4">4‑gram</option>
+      <option value="5">5‑gram</option>
+      <option value="6">6‑gram</option>
+    </select>
+  </section>
+
+  <main class="container">
+    <section class="pos-list" id="posList"></section>
+    <section class="token-details" id="tokenDetails"></section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

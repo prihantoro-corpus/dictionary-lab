@@ -214,8 +214,33 @@ class CorpusParser:
                 print(f"Failed to load SpaCy model {spacy_model}: {e}. Will attempt Stanza fallback.")
                 nlp = None
 
+        use_treetagger = False
+        import sys
+        if sys.platform.startswith("win"):
+            tt_candidates = [
+                os.path.abspath(os.path.join("treetagger", "_Windows", "tree-tagger.exe")),
+                os.path.abspath(os.path.join("treetagger", "tool", "_Windows", "tree-tagger.exe")),
+            ]
+        else:
+            tt_candidates = [
+                os.path.abspath(os.path.join("treetagger", "_Linux", "tree-tagger")),
+                os.path.abspath(os.path.join("treetagger", "tool", "_Linux", "tree-tagger")),
+            ]
+        tt_exe = next((p for p in tt_candidates if os.path.exists(p)), tt_candidates[0])
+        tt_par = None
+        if lang_code and lang_code != "Other":
+            import glob
+            par_matches = sorted(glob.glob(os.path.join("treetagger", "model", lang_code.lower(), "*.par")))
+            if par_matches:
+                tt_par = os.path.abspath(par_matches[0])
+        if tt_par and os.path.exists(tt_exe) and os.path.exists(tt_par):
+            use_treetagger = True
+            nlp = None
+            stanza_nlp = None
+            print(f"Using TreeTagger for {lang_code} ({tt_par})...")
+
         stanza_nlp = None
-        if not nlp and lang_code != 'Other':
+        if not nlp and not use_treetagger and lang_code != 'Other':
             try:
                 import stanza
                 stanza_map = {
@@ -325,6 +350,33 @@ class CorpusParser:
                 
                 tokens_to_add = []
                 
+                if use_treetagger:
+                    import subprocess
+                    try:
+                        words = re.findall(r"\w+(?:['-]\w+)*|[^\w\s]", sentence_text)
+                        if words:
+                            cmd = f'"{tt_exe}" -token -lemma -sgml "{tt_par}"'
+                            res = subprocess.run(
+                                cmd,
+                                shell=True,
+                                input="\n".join(words) + "\n",
+                                text=True,
+                                encoding="utf-8",
+                                errors="replace",
+                                capture_output=True,
+                                timeout=30,
+                            )
+                            for line in res.stdout.splitlines():
+                                parts = line.split("\t")
+                                if len(parts) >= 2:
+                                    tok = parts[0]
+                                    tag = parts[1] if parts[1] else "NA"
+                                    lem = parts[2] if len(parts) >= 3 and parts[2] and parts[2] != "<unknown>" else tok
+                                    tokens_to_add.append({"token": tok, "tag": tag, "lemma": lem})
+                    except Exception as e:
+                        print(f"TreeTagger processing failed: {e}. Using fallback.")
+                        use_treetagger = False
+
                 if nlp:
                     # SpaCy Processing (per sentence)
                     try:
@@ -353,7 +405,7 @@ class CorpusParser:
                         print(f"Stanza processing failed: {e}. Using whitespace fallback.")
                         stanza_nlp = None
                 
-                if not nlp and not stanza_nlp:
+                if not nlp and not stanza_nlp and not use_treetagger:
                     # Whitespace Fallback
                     words = sentence_text.split()
                     for w in words:

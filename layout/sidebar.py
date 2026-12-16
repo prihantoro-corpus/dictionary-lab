@@ -321,7 +321,7 @@ def render():
                 st.rerun()
 
         if st.session_state['corpus_selection_mode'] is not None:
-            lang_options = ['English', 'Indonesian', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Chinese', 'Japanese', 'Korean', 'Arabic', 'Javanese', 'Other']
+            lang_options = ['English', 'Indonesian', 'Malagasy', 'Swahili', 'Other']
             if not is_parallel:
                 st.caption("Select Source Language:")
                 if 'corpus_language' not in st.session_state or st.session_state['corpus_language'] not in lang_options:
@@ -986,6 +986,87 @@ def render():
         }
 
     
+    # --- Random Words Explorer ---
+    with st.sidebar.expander("🎲 Random Words", expanded=False):
+        from stats.frequency import get_distinct_pos_tags, get_random_words
+
+        rw_placeholders = ", ".join(["?"] * len(active_corpora))
+        rw_where = f"corpus IN ({rw_placeholders})"
+        rw_params = tuple(active_corpora)
+
+        rw_n = st.slider("Number of words (n)", min_value=5, max_value=10, value=5, key="rw_n")
+
+        pos_options = get_distinct_pos_tags(rw_where, rw_params)
+        selected_pos = []
+        if pos_options:
+            selected_pos = st.multiselect(
+                "POS",
+                options=pos_options,
+                default=[],
+                placeholder="All POS",
+                key="rw_pos",
+            )
+
+        col_abs_min, col_abs_max = st.columns(2)
+        with col_abs_min:
+            abs_min = st.number_input("Freq Min", min_value=1, value=1, step=1, key="rw_abs_min")
+        with col_abs_max:
+            abs_max = st.number_input("Freq Max (0=∞)", min_value=0, value=0, step=10, key="rw_abs_max")
+
+        col_rel_min, col_rel_max = st.columns(2)
+        with col_rel_min:
+            rel_min = st.number_input("PMW Min", min_value=0.0, value=0.0, step=1.0, format="%.2f", key="rw_rel_min")
+        with col_rel_max:
+            rel_max = st.number_input("PMW Max (0=∞)", min_value=0.0, value=0.0, step=10.0, format="%.2f", key="rw_rel_max")
+
+        zipf_range = st.slider("Zipf Band", min_value=1, max_value=5, value=(1, 5), key="rw_zipf")
+
+        filter_sig = (
+            tuple(active_corpora),
+            rw_n,
+            tuple(selected_pos),
+            abs_min,
+            abs_max,
+            rel_min,
+            rel_max,
+            zipf_range,
+        )
+
+        roll_clicked = st.button("🎲 Roll Random Words", key="rw_roll_btn", use_container_width=True)
+        if roll_clicked or st.session_state.get("rw_filter_sig") != filter_sig or "rw_results" not in st.session_state:
+            st.session_state["rw_filter_sig"] = filter_sig
+            st.session_state["rw_results"] = get_random_words(
+                n=rw_n,
+                where_clause=rw_where,
+                params=rw_params,
+                pos_tags=selected_pos if selected_pos else None,
+                abs_min=abs_min,
+                abs_max=abs_max if abs_max > 0 else None,
+                rel_min=rel_min if rel_min > 0 else None,
+                rel_max=rel_max if rel_max > 0 else None,
+                zipf_min=zipf_range[0],
+                zipf_max=zipf_range[1],
+            )
+
+        rw_results = st.session_state.get("rw_results", [])
+        if not rw_results:
+            st.caption("No words match the selected filters.")
+        else:
+            for idx, item in enumerate(rw_results):
+                pos_badge = f" `{item['pos']}`" if item['pos'] else ""
+                if st.button(
+                    f"🔍 {item['word']}",
+                    key=f"rw_word_btn_{idx}_{item['word']}",
+                    use_container_width=True,
+                ):
+                    st.session_state["search_box"] = item["word"]
+                    st.session_state["main_nav"] = "Search"
+                    st.rerun()
+                st.caption(
+                    f"{pos_badge.strip() + ' | ' if pos_badge else ''}"
+                    f"Freq: `{item['freq']}` | PMW: `{item['pmw']}` | Zipf: `{item['zipf']}`"
+                )
+
     # --- Wordlists Section ---
     from wordlist import manager as wl_manager
     loaded_wlists = wl_manager.load_wordlists()
@@ -1072,6 +1153,37 @@ def render():
         key="use_gdex",
         help="Rank concordance examples by readability, length, and sentence completeness"
     )
+    
+    st.sidebar.divider()
+    with st.sidebar.expander("👁️ Display Settings", expanded=False):
+        st.caption("Choose which sections to show when looking up a word.")
+        display_sections = [
+            ("pronunciation_definition", "Pronunciation & Definition"),
+            ("frequency_badges", "Frequency & Badges"),
+            ("related_words", "Lemma & Related Words"),
+            ("volatility_tracker", "Volatility Tracker"),
+            ("sense_editor", "Sense Editor"),
+            ("ngrams", "N-grams & Pattern Gram"),
+            ("collocates", "Top-20 Collocates"),
+            ("examples", "KWIC Examples"),
+            ("collocate_examples", "Examples by Collocates"),
+        ]
+        c_all, c_min = st.columns(2)
+        if c_all.button("Select All", key="display_select_all", use_container_width=True):
+            for sec_key, _ in display_sections:
+                st.session_state[f"display_{sec_key}"] = True
+        if c_min.button("Minimal", key="display_minimal", use_container_width=True):
+            minimal_keys = {"pronunciation_definition", "examples"}
+            for sec_key, _ in display_sections:
+                st.session_state[f"display_{sec_key}"] = (sec_key in minimal_keys)
+
+        display_settings = {}
+        for sec_key, sec_label in display_sections:
+            display_settings[sec_key] = st.checkbox(
+                sec_label,
+                value=st.session_state.get(f"display_{sec_key}", True),
+                key=f"display_{sec_key}"
+            )
     
     stop_words = [s.strip() for s in stop_words_str.split(',')] if stop_words_str else []
     collocate_filter = [s.strip() for s in collocate_filter_str.split(',')] if collocate_filter_str else []
@@ -1290,11 +1402,93 @@ def render():
                 params.extend(selected_vals)
             
     where_clause = " AND ".join(where_parts)
+
+    # Auto-Define Corpus with AI
+    st.sidebar.divider()
+    with st.sidebar.expander("✨ Auto-Define Corpus (AI)", expanded=False):
+        st.caption("Automatically generate definitions for words in the active corpus using your configured AI Assistant.")
+        if st.button("1. Assess Corpus Size", key="auto_def_assess", use_container_width=True):
+            from utils.auto_define import assess_undefined_words
+            is_gemini = st.session_state.get("ai_provider") == "Gemini (Google)"
+            b_size = 25 if is_gemini else 10
+            sec_est = 2.0 if is_gemini else 12.0
+            with st.spinner("Assessing corpus..."):
+                st.session_state["auto_def_assessment"] = assess_undefined_words(
+                    where_clause=where_clause,
+                    params=tuple(params),
+                    batch_size=b_size,
+                    sec_per_batch=sec_est,
+                )
+
+        assessment = st.session_state.get("auto_def_assessment")
+        if assessment:
+            undef_count = assessment["undefined_count"]
+            est_mins = assessment["est_minutes"]
+            if undef_count == 0:
+                st.success("✅ All words in the active corpus already have definitions!")
+            else:
+                st.info(
+                    f"Found **{undef_count:,}** undefined word(s) "
+                    f"({assessment['num_batches']} batches).\n\n"
+                    f"⏱️ Estimated time: **~{est_mins:.1f} minute(s)**.\n\n"
+                    "Do you want to proceed?"
+                )
+                if st.button("2. Yes, Generate Definitions", key="auto_def_start", type="primary", use_container_width=True):
+                    from utils.ai_helper import get_ai_helper
+                    from utils.auto_define import load_overrides, save_overrides, generate_batch_definitions
+
+                    ai_helper = get_ai_helper(st.session_state)
+                    if not ai_helper:
+                        st.error("❌ No AI provider configured. Please set up Ollama or Gemini above.")
+                    else:
+                        conn_res = ai_helper.test_connection()
+                        if not conn_res.get("success"):
+                            st.error(f"❌ AI connection failed: {conn_res.get('message', 'Unknown error')}")
+                        else:
+                            words = assessment["undefined_words"]
+                            b_size = assessment["batch_size"]
+                            total_batches = assessment["num_batches"]
+                            overrides = load_overrides()
+
+                            prog = st.progress(0.0)
+                            status = st.empty()
+                            st.session_state["auto_def_stop"] = False
+                            if st.button("⏹️ Stop", key="auto_def_stop_btn"):
+                                st.session_state["auto_def_stop"] = True
+
+                            saved_count = 0
+                            for b_idx in range(total_batches):
+                                if st.session_state.get("auto_def_stop"):
+                                    st.warning(f"Stopped by user after saving {saved_count} definitions.")
+                                    break
+                                batch = words[b_idx * b_size : (b_idx + 1) * b_size]
+                                status.caption(f"Batch {b_idx + 1}/{total_batches} ({saved_count} saved)...")
+                                try:
+                                    defs = generate_batch_definitions(ai_helper, batch)
+                                    for k, d in defs.items():
+                                        if "|" in k:
+                                            tok, pos_tag = k.split("|", 1)
+                                        else:
+                                            tok, pos_tag = k, "NA"
+                                        tok = tok.strip().lower()
+                                        pos_tag = pos_tag.strip() or "NA"
+                                        overrides.setdefault(tok, {}).setdefault(pos_tag, {})["definition"] = d
+                                        saved_count += 1
+                                    save_overrides(overrides)
+                                    st.session_state["overrides"] = overrides
+                                except Exception as e:
+                                    st.warning(f"Batch {b_idx + 1} error: {e}")
+                                prog.progress((b_idx + 1) / total_batches)
+
+                            status.empty()
+                            st.success(f"🎉 Done! Saved **{saved_count:,}** new definitions.")
+                            st.session_state.pop("auto_def_assessment", None)
     
     return {
         'where_clause': where_clause,
         'params': params,
         'stop_words': stop_words,
         'collocate_filter': collocate_filter,
-        'skip_punct': skip_punct
+        'skip_punct': skip_punct,
+        'display_settings': display_settings
     }

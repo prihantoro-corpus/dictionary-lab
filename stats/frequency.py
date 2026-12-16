@@ -220,3 +220,133 @@ def get_pmw_range(where_clause="1=1", params=()):
         'min_pmw': float(f"{min_pmw:.2f}"),
         'max_pmw': float(f"{max_pmw:.2f}")
     }
+
+
+def get_distinct_pos_tags(where_clause="1=1", params=()):
+    """Returns sorted list of distinct non-empty POS tags in the filtered corpus."""
+    conn, is_shared = get_connection()
+    query = f"""
+        SELECT DISTINCT TRIM(tag) AS t
+        FROM tokens
+        WHERE ({where_clause}) AND tag IS NOT NULL AND TRIM(tag) != ''
+        ORDER BY t
+    """
+    rows = safe_execute(conn, query, params).fetchall()
+    if not is_shared:
+        conn.close()
+    return [r[0] for r in rows if r[0]]
+
+
+def get_random_words(
+    n=5,
+    where_clause="1=1",
+    params=(),
+    pos_tags=None,
+    abs_min=None,
+    abs_max=None,
+    rel_min=None,
+    rel_max=None,
+    zipf_min=1,
+    zipf_max=5,
+):
+    """
+    Returns up to `n` random words matching POS, absolute frequency,
+    relative frequency (PMW), and Zipf band filters.
+    """
+    conn, is_shared = get_connection()
+
+    res_total = safe_execute(
+        conn, f"SELECT COUNT(*) FROM tokens WHERE {where_clause}", params
+    ).fetchone()
+    total_tokens = res_total[0] if res_total else 0
+    if total_tokens == 0:
+        if not is_shared:
+            conn.close()
+        return []
+
+    where_parts = [
+        f"({where_clause})",
+        "token IS NOT NULL",
+        "TRIM(token) != ''",
+        "regexp_matches(token, '[[:alnum:]]')",
+    ]
+    query_params = list(params)
+
+    if pos_tags:
+        placeholders = ", ".join(["?"] * len(pos_tags))
+        where_parts.append(f"TRIM(tag) IN ({placeholders})")
+        query_params.extend(pos_tags)
+
+    where_sql = " AND ".join(where_parts)
+
+    outer_filters = []
+    outer_params = []
+    if abs_min is not None:
+        outer_filters.append("freq >= ?")
+        outer_params.append(abs_min)
+    if abs_max is not None:
+        outer_filters.append("freq <= ?")
+        outer_params.append(abs_max)
+    if rel_min is not None:
+        outer_filters.append("pmw >= ?")
+        outer_params.append(rel_min)
+    if rel_max is not None:
+        outer_filters.append("pmw <= ?")
+        outer_params.append(rel_max)
+    if zipf_min is not None:
+        outer_filters.append("zipf >= ?")
+        outer_params.append(zipf_min)
+    if zipf_max is not None:
+        outer_filters.append("zipf <= ?")
+        outer_params.append(zipf_max)
+
+    outer_where = " AND ".join(outer_filters) if outer_filters else "1=1"
+
+    query = f"""
+        WITH agg AS (
+            SELECT
+                LOWER(token) AS word,
+                STRING_AGG(DISTINCT NULLIF(TRIM(tag), ''), ', ') AS pos,
+                COUNT(*) AS freq,
+                (COUNT(*) * 1000000.0 / ?) AS pmw
+            FROM tokens
+            WHERE {where_sql}
+            GROUP BY LOWER(token)
+        ),
+        banded AS (
+            SELECT
+                word,
+                pos,
+                freq,
+                pmw,
+                CASE
+                    WHEN pmw > 1000 THEN 5
+                    WHEN pmw > 100 THEN 4
+                    WHEN pmw > 10 THEN 3
+                    WHEN pmw > 1 THEN 2
+                    ELSE 1
+                END AS zipf
+            FROM agg
+        )
+        SELECT word, pos, freq, pmw, zipf
+        FROM banded
+        WHERE {outer_where}
+        ORDER BY RANDOM()
+        LIMIT ?
+    """
+
+    full_params = [total_tokens] + query_params + outer_params + [int(n)]
+    rows = safe_execute(conn, query, tuple(full_params)).fetchall()
+    if not is_shared:
+        conn.close()
+
+    return [
+        {
+            'word': r[0],
+            'pos': r[1] or '',
+            'freq': int(r[2]),
+            'pmw': round(float(r[3]), 2),
+            'zipf': int(r[4]),
+        }
+        for r in rows
+    ]
